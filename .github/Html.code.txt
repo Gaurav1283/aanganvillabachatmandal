@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <base target="_top">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover">
+    <title>આંગનવીલા બચત મંડળ~પાલનપુર </title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#FF9933">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="https://lh3.googleusercontent.com/d/1pLd8AdiDVSZfGQ5etl6XpN4mxUeoGda2">
+    <link rel="icon" type="image/png" href="https://lh3.googleusercontent.com/d/1pLd8AdiDVSZfGQ5etl6XpN4mxUeoGda2">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800;900&display=swap" rel="stylesheet">
+    
+    <!-- Chart.js CDN for Interactive Graphs -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- CSS include -->
+    <?!= include('Styles'); ?>
+
+    <!-- થીમ અને ફોન્ટ કંટ્રોલ માટેનું નવું કન્ટેનર -->
+    <div class="control-panel" style="display:flex; flex-wrap:wrap; gap:10px; justify-content:center; padding:10px; background:rgba(0,0,0,0.05); border-radius:10px; margin-bottom:10px;">
+        <!-- થીમ સિલેક્ટર -->
+        <select id="themeSelector" onchange="changeTheme(this.value)" style="padding:5px; border-radius:10px;">
+            <option value="theme-default">🎨 થીમ</option>
+            <option value="theme-1">🌸 ગુલાબી</option>
+            <option value="theme-5">💙 વાદળી</option>
+            <option value="theme-9">💚 લીલી</option>
+        </select>
+
+        <!-- ફોન્ટ કંટ્રોલ -->
+        <button onclick="changeFontSize(1)" style="padding:5px 10px; border-radius:10px; cursor:pointer;">A+</button>
+        <button onclick="changeFontSize(-1)" style="padding:5px 10px; border-radius:10px; cursor:pointer;">A-</button>
+    </div>
+
+    <!-- ===== AI ચેટબોટ, બાયોમેટ્રિક અને એડવાન્સ ફીચર્સ CSS ===== -->
+    <style id="advanced-features-css">
+        /* ડાર્ક મોડ સ્ટાઇલ */
+        body.dark-mode { background: #0f172a !important; color: #f8fafc !important; }
+        body.dark-mode .container, body.dark-mode .bill-box, body.dark-mode .modal-box, body.dark-mode .stat-card { background: rgba(30, 41, 59, 0.85) !important; color: #f8fafc !important; border-color: rgba(255,255,255,0.1) !important; }
+        body.dark-mode .bill-row, body.dark-mode .home-creator { background: rgba(15, 23, 42, 0.6) !important; color: #e2e8f0 !important; }
+
+        /* ફ્લોટિંગ AI ચેટબોટ બટન અને વિન્ડો */
+        .ai-chat-fab { position: fixed; bottom: 25px; right: 25px; width: 60px; height: 60px; background: var(--gradient-rainbow, linear-gradient(135deg, #FF9933, #138808)); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; cursor: pointer; box-shadow: 0 8px 30px rgba(46,125,50,0.3); z-index: 1000; transition: 0.3s; }
+        .ai-chat-fab:hover { transform: scale(1.1); }
+        .ai-chat-window { position: fixed; bottom: 95px; right: 25px; width: 320px; max-height: 420px; background: rgba(255,255,255,0.98); backdrop-filter: blur(12px); border-radius: 20px; border: 1px solid rgba(46,125,50,0.2); box-shadow: 0 15px 40px rgba(0,0,0,0.15); display: none; flex-direction: column; z-index: 1000; overflow: hidden; }
+        .ai-chat-header { background: var(--gradient-primary, #075e54); color: white; padding: 12px 16px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+        .ai-chat-body { padding: 12px; flex: 1; overflow-y: auto; max-height: 280px; font-size: 0.85rem; display: flex; flex-direction: column; gap: 8px; color: #1a3a2a; }
+        .ai-chat-footer { padding: 10px; display: flex; gap: 6px; border-top: 1px solid rgba(0,0,0,0.05); background: rgba(0,0,0,0.02); }
+        .ai-chat-footer input { flex: 1; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(46,125,50,0.2); outline: none; }
+        .ai-chat-footer button { padding: 8px 14px; background: var(--green-400, #2e7d32); color: white; border: none; border-radius: 10px; font-weight: 700; cursor: pointer; }
+
+        /* બાયોમેટ્રિક લોગિન બટન */
+        .biometric-btn { background: rgba(30,136,229,0.12); color: var(--blue-400, #1e88e5); border: 1px solid rgba(30,136,229,0.2); padding: 12px; border-radius: 12px; font-weight: 700; cursor: pointer; width: 100%; margin-top: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: 0.3s; }
+        .biometric-btn:hover { background: rgba(30,136,229,0.2); }
+
+        /* વોઈસ સર્ચ બટન અને ડાર્ક મોડ ટોગલ */
+        .voice-search-btn { background: var(--gradient-rainbow, linear-gradient(135deg, #FF9933, #138808)); border: none; border-radius: 12px; padding: 0 14px; color: white; font-size: 1.2rem; cursor: pointer; transition: 0.3s; }
+        .voice-search-btn:hover { transform: scale(1.05); }
+        .dark-mode-toggle { background: rgba(46,125,50,0.12); color: var(--green-400, #2e7d32); border: 1px solid rgba(46,125,50,0.2); padding: 6px 14px; border-radius: 30px; font-weight: 700; cursor: pointer; font-size: 0.75rem; transition: 0.3s; }
+
+        /* ૧૫મી ઓગસ્ટ સ્પેશિયલ ત્રિરંગા થીમ */
+        body.independence-day-theme { background: linear-gradient(135deg, rgba(255,153,51,0.15), rgba(255,255,255,0.8), rgba(19,136,8,0.15)) !important; }
+        body.independence-day-theme .brand-header, body.independence-day-theme .home-content { background: linear-gradient(135deg, #FF9933, #FFFFFF 50%, #138808) !important; border: 3px solid #000080 !important; box-shadow: 0 0 25px rgba(0,0,128,0.2) !important; }
+        body.independence-day-theme .login-btn, body.independence-day-theme .select-btn, body.independence-day-theme .btn-submit { background: linear-gradient(90deg, #FF9933, #ffffff, #138808) !important; color: #000080 !important; font-weight: 900 !important; border: 2px solid #000080 !important; }
+
+        .festival-badge { display: inline-block; padding: 6px 15px; background: rgba(255,255,255,0.9); color: #333; font-weight: 800; border-radius: 20px; font-size: 14px; box-shadow: 0 2px 5px rgba(0,0,0,0.2); margin-top: 10px; }
+
+        /* ------------------ થીમ કલર્સ ------------------ */
+        body.theme-1 { --gradient-primary: linear-gradient(135deg, #d81b60, #ec407a); background-color: #fce4ec !important; }
+        body.theme-2 { --gradient-primary: linear-gradient(135deg, #FF9933, #138808); background-color: #f4fcf5 !important; }
+        body.theme-3 { --gradient-primary: linear-gradient(135deg, #9c27b0, #ff9800); background-color: #f3e5f5 !important; }
+        body.theme-4 { --gradient-primary: linear-gradient(135deg, #e65100, #ffb300); background-color: #fff8e1 !important; }
+        body.theme-5 { --gradient-primary: linear-gradient(135deg, #1565c0, #42a5f5); background-color: #e3f2fd !important; }
+        body.theme-6 { --gradient-primary: linear-gradient(135deg, #b71c1c, #e53935); background-color: #ffebee !important; }
+        body.theme-7 { --gradient-primary: linear-gradient(135deg, #00695c, #26a69a); background-color: #e0f2f1 !important; }
+        body.theme-8 { --gradient-primary: linear-gradient(135deg, #fbc02d, #f57f17); background-color: #fffde7 !important; }
+        body.theme-9 { --gradient-primary: linear-gradient(135deg, #388e3c, #1b5e20); background-color: #e8f5e9 !important; }
+        body.theme-10 { --gradient-primary: linear-gradient(135deg, #78909c, #455a64); background-color: #eceff1 !important; }
+        body.theme-11 { --gradient-primary: linear-gradient(135deg, #f57c00, #e65100); background-color: #fff3e0 !important; }
+        body.theme-12 { --gradient-primary: linear-gradient(135deg, #81d4fa, #0288d1); background-color: #e1f5fe !important; }
+        body.theme-13 { --gradient-primary: linear-gradient(135deg, #d32f2f, #b71c1c); background-color: #ffebee !important; }
+        body.theme-14 { --gradient-primary: linear-gradient(135deg, #1976d2, #0d47a1); background-color: #e3f2fd !important; }
+        body.theme-15 { --gradient-primary: linear-gradient(135deg, #c2185b, #880e4f); background-color: #fce4ec !important; }
+        body.theme-16 { --gradient-primary: linear-gradient(135deg, #7b1fa2, #4a148c); background-color: #f3e5f5 !important; }
+
+        .anim-container { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; }
+        body.theme-1 .anim-uttarayan { display: block; }
+        body.theme-2 .anim-national, body.independence-day-anim .anim-national { display: block; }
+        body.theme-3 .anim-holi { display: block; }
+        body.theme-4 .anim-diwali { display: block; }
+        body.theme-shivratri-anim .anim-shivratri { display: block; }
+        body.theme-navratri-anim .anim-navratri { display: block; }
+
+        .kite { position: absolute; font-size: 30px; bottom: -40px; animation: flyKite linear infinite; }
+        .k1 { left: 10%; animation-duration: 6s; }
+        .k2 { left: 50%; font-size: 45px; animation-duration: 8s; animation-delay: 1s; }
+        .k3 { left: 80%; font-size: 25px; animation-duration: 5s; animation-delay: 2s; }
+        @keyframes flyKite { 0% { transform: translateY(0) rotate(-10deg); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-200px) translateX(50px) rotate(20deg); opacity: 0; } }
+
+        .sky-container { position: absolute; top: 30%; left: -100px; display: flex; align-items: center; animation: flyPlane 6s linear infinite; }
+        .smoke-trails { display: flex; flex-direction: column; gap: 3px; margin-right: -5px; }
+        .smoke { width: 100px; height: 5px; border-radius: 5px; opacity: 0.8; filter: blur(2px); }
+        .plane { font-size: 35px; transform: rotate(10deg); }
+        @keyframes flyPlane { 0% { transform: translate(-100px, 40px); } 100% { transform: translate(500px, -40px); } }
+    </style>
+</head>
+<body>
+    <div id="toast-container"></div>
+
+    <!-- AI ચેટબોટ ફ્લોટિંગ આઇકન અને વિન્ડો -->
+    <div class="ai-chat-fab" onclick="toggleAIChat()" title="AI આસિસ્ટન્ટ સાથે વાત કરો">🤖</div>
+    <div class="ai-chat-window" id="aiChatWindow">
+        <div class="ai-chat-header">
+            <span>🤖 આંગનવીલા AI આસિસ્ટન્ટ</span>
+            <span style="cursor:pointer;" onclick="toggleAIChat()">✕</span>
+        </div>
+        <div class="ai-chat-body" id="aiChatBody">
+            <div style="background:rgba(46,125,50,0.1); padding:8px 12px; border-radius:10px; align-self:flex-start;">નમસ્તે! હું આંગનવીલા બચત મંડળ બોટ છું. તમારા હપ્તા કે હિસાબ વિશે કંઈપણ પૂછી શકો છો.</div>
+        </div>
+        <div class="ai-chat-footer">
+            <input type="text" id="aiChatInput" placeholder="પ્રશ્ન પૂછો (દા.ત. એપ્રિલ 26 નો હપ્તો)..." onkeypress="if(event.key==='Enter') sendAIChatMessage()">
+            <button onclick="sendAIChatMessage()">મોકલો</button>
+        </div>
+    </div>
+
+    <!-- ===== MODALS (NOC, View, Loan) ===== -->
+    <div class="modal-overlay" id="nocModal">
+        <div class="modal-box">
+            <button class="modal-close-top" onclick="closeModal('nocModal')">✕</button>
+            <h3 style="font-size:1.2rem;color:var(--text-primary);margin-bottom:8px;display:flex;align-items:center;gap:8px;">📄 NOC જનરેટ કરો</h3>
+            <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:6px;">સભાસદનો મોબાઈલ અથવા સભાસદ નંબર નાખો</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0;">
+                <input type="text" id="modalNocSearchInput" placeholder="📱 મોબાઇલ / સભાસદ નં." style="flex:1;padding:10px 14px;border:2px solid rgba(46,125,50,0.06);border-radius:12px;font-size:0.9rem;background:rgba(255,255,255,0.5);color:var(--text-primary);">
+                <button id="modalNocSearchBtn" onclick="modalSearchMember()" style="padding:10px 20px;border:none;border-radius:12px;font-weight:700;background:var(--gradient-primary);color:#fff;font-size:0.9rem;cursor:pointer;">🔍 શોધો</button>
+            </div>
+            <div id="modalNocResult" style="margin:6px 0;color:var(--text-secondary);font-size:0.9rem;"><span id="modalNocName">-</span> (સભા.નં: <span id="modalNocNo">-</span>)</div>
+            <div style="display:flex;gap:10px;margin-top:12px;justify-content:center;flex-wrap:wrap;">
+                <button onclick="closeModal('nocModal')" style="padding:10px 22px;border:none;border-radius:12px;font-weight:700;cursor:pointer;background:rgba(255,255,255,0.3);color:var(--text-secondary);">❌ બંદ</button>
+                <button id="modalNocGenBtn" onclick="modalGenerateNOC()" style="padding:10px 22px;border:none;border-radius:12px;font-weight:700;cursor:pointer;background:var(--gradient-secondary);color:#fff;">📄 NOC</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="viewModal">
+        <div class="modal-box">
+            <button class="modal-close-top" onclick="closeModal('viewModal')">✕</button>
+            <h3 style="font-size:1.2rem;color:var(--text-primary);margin-bottom:8px;display:flex;align-items:center;gap:8px;">👤 સભ્યની વિગતો</h3>
+            <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:6px;">મોબાઈલ અથવા સભાસદ નંબર નાખો</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0;">
+                <input type="text" id="viewSearchInput" placeholder="📱 મોબાઇલ / સભાસદ નં." style="flex:1;padding:10px 14px;border:2px solid rgba(46,125,50,0.06);border-radius:12px;font-size:0.9rem;background:rgba(255,255,255,0.5);color:var(--text-primary);">
+                <button id="viewSearchBtn" onclick="viewSearchMember()" style="padding:10px 20px;border:none;border-radius:12px;font-weight:700;background:var(--gradient-primary);color:#fff;cursor:pointer;">🔍 શોધો</button>
+            </div>
+            <div id="viewResult" style="margin:6px 0;color:var(--text-secondary);font-size:0.9rem;"><span id="viewMemberName">-</span> (સભા.નં: <span id="viewMemberNo">-</span>)</div>
+            <div id="viewPassbookPreview" style="display:none;margin-top:10px;border-top:1px solid rgba(46,125,50,0.04);padding-top:10px;"></div>
+            <div style="display:flex;gap:10px;margin-top:12px;justify-content:center;flex-wrap:wrap;">
+                <button onclick="closeModal('viewModal')" style="padding:10px 22px;border:none;border-radius:12px;font-weight:700;cursor:pointer;background:rgba(255,255,255,0.3);color:var(--text-secondary);">❌ બંદ</button>
+                <button id="viewPrintBtn" onclick="viewPrintPassbook()" style="display:none;padding:10px 22px;border:none;border-radius:12px;font-weight:700;cursor:pointer;background:var(--gradient-blue);color:#fff;">🖨️ પ્રિન્ટ</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="loanModal">
+        <div class="modal-box">
+            <button class="modal-close-top" onclick="closeModal('loanModal')">✕</button>
+            <div class="loan-form-wrapper" id="loanFormWrapper">
+                <div class="form-container">
+                    <div class="top-info-bar">
+                        <div class="top-info-item">📋 ફોર્મ નં: <input type="text" style="width:60px;" placeholder="......."></div>
+                        <div class="top-info-item">📅 નાણાંકીય વર્ષ: <select style="width:100px;font-weight:bold;"><option value="2026-27">૨૦૨૬-૨૭</option></select></div>
+                        <div class="top-info-item">📆 તારીખ: <input type="date" id="topAppDate" style="font-weight:bold;"></div>
+                    </div>
+                    <div class="header"><h1>આંગનવીલા બચત મંડળ</h1><h2>પાલનપુર | કરજ માંગણા ફોર્મ | ૫૦,૦૦૦/- સુધી</h2></div>
+                    <div class="section"><div class="section-title">👤 ૧. અરજદારની વ્યક્તિગત માહિતી</div><div class="section-content"><div class="form-row"><div class="form-field"><label>પૂરું નામ</label><input type="text" id="loanAppName" readonly style="background:rgba(46,125,50,0.04);"></div><div class="form-field"><label>🆔 સભ્ય ID</label><input type="text" id="loanAppMemberNo" readonly style="background:rgba(46,125,50,0.04);"></div></div></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== MAIN CONTAINER ===== -->
+    <div class="container" id="appContainer">
+        
+        <!-- માર્કી લાઇન - ફક્ત મંડળનું નામ -->
+<div class="marquee-container" id="marqueeBox" style="width: 100%; overflow: hidden; background: transparent; padding: 4px 0; margin-bottom: 6px; border: none;">
+    <div class="marquee-text" id="dynamicMarqueeText" style="display: inline-block; white-space: nowrap; animation: marquee 20s linear infinite; font-weight: 800; font-size: 1rem; color: var(--text-primary);">
+        🏦 આંગનવીલા બચત મંડળ, પાલનપુર
+    </div>
+</div>
+
+        <!-- TOP BAR -->
+        <div class="top-bar">
+            <div class="version-badge">⚡ v3.4.0 Pro</div>
+            <div style="display:flex; gap:8px; align-items:center;">
+                <button class="dark-mode-toggle" onclick="toggleDarkMode()">🌓 ડાર્ક મોડ</button>
+                <div class="lang-toggle">
+                    <button class="active" id="langGu" onclick="setLanguage('gu')">🇮🇳 ગુજરાતી</button>
+                    <button id="langEn" onclick="setLanguage('en')">🇬🇧 English</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- LOGIN AREA -->
+        <div id="loginArea">
+            <div class="brand-header" style="position:relative; overflow:hidden;">
+                <div style="position:relative; z-index:20;">
+                    <img src="https://lh3.googleusercontent.com/d/1pLd8AdiDVSZfGQ5etl6XpN4mxUeoGda2" alt="Logo" class="main-logo" id="mainLogo">
+                    <h2>આંગનવીલા બચત મંડળ</h2>
+                    <div id="fest-badge-login" class="festival-badge" style="display:none; margin:10px 0;"></div>
+                    <p id="loginSubText" data-i18n="login_sub">વિગતો માટે મોબાઈલ અને પિન નાખો</p>
+                </div>
+                <div class="anim-container anim-national">
+                    <div class="sky-container"><div class="smoke-trails"><div class="smoke" style="background:#FF9933;"></div><div class="smoke" style="background:#FFFFFF;"></div><div class="smoke" style="background:#138808;"></div></div><div class="plane">🛩️</div></div>
+                </div>
+            </div>
+            <div class="login-grid">
+                <div class="input-wrapper" style="display:flex; gap:8px;">
+                    <div style="position:relative; flex:1;">
+                        <input type="tel" id="mobileNumber" placeholder="૧૦ આંકડાનો મોબાઈલ નંબર" maxlength="10" autocomplete="off">
+                        <span class="input-icon">📞</span>
+                    </div>
+                    <button type="button" class="voice-search-btn" onclick="startVoiceSearch()" title="બોલીને નંબર શોધો">🎤</button>
+                </div>
+                <div class="input-wrapper" id="memFieldWrapper" style="display:none;"><input type="text" id="memberNumberField" placeholder="તમારો સભાસદ નંબર"><span class="input-icon">🆔</span></div>
+                <div class="input-wrapper"><input type="password" id="userPin" placeholder="૪ આંકડાનો ગુપ્ત પિન (PIN)" maxlength="4" autocomplete="new-password"><span class="input-icon">🔒</span></div>
+                <button type="button" id="mainBtn" class="login-btn" onclick="processAction()"><span>🚀</span> <span id="btnText" data-i18n="login_btn">ખાતાની વિગતો જુઓ</span></button>
+                
+                <!-- બાયોમેટ્રિક લોગિન બટન -->
+                <button type="button" class="biometric-btn" id="bioLoginBtn" onclick="startBiometricAuth()">👆 ફિંગરપ્રિન્ટ / ફેસ અનલોક લોગિન</button>
+
+                <div id="loginLoader" class="login-loader"><div class="spinner-pulse"></div><div class="loader-text">⏳ સુરક્ષિત રીતે ડેટા લોડ થઈ રહ્યો છે...</div></div>
+                <div style="text-align:center;"><span class="pin-link" id="actionToggle" onclick="togglePinMode()" data-i18n="pin_toggle">🔑 નવો પિન બનાવો / બદલો</span></div>
+                <div id="errorMsg" class="error"></div>
+                <div id="memberSelectWrapper" class="member-select-wrapper">
+                    <label style="font-weight:600;display:block;margin-bottom:4px;color:var(--text-secondary);font-size:0.85rem;">👤 કૃપા કરીને તમારો સભાસદ પસંદ કરો:</label>
+                    <select id="memberSelectList"></select>
+                    <button class="select-btn" onclick="selectMember()">✅ પસંદ કરો</button>
+                </div>
+            </div>
+            <div class="footer-copyright" style="margin-top:20px;">🏦 આંગનવીલા બચત મંડળ · પાલનપુર<div class="credit">⚡ @2026 Powered by Gaurav Parmar, Anganvilla-39</div><div class="version" style="margin-top:4px;">⚡ v3.4.0</div></div>
+        </div>
+
+        <!-- BILL RESULT / DASHBOARD AREA -->
+        <div id="billResult" class="bill-box">
+            <div class="top-user-bar">
+                <div class="welcome-text" data-i18n="welcome">👋 સ્વાગત છે, <span id="wName">-</span><span class="role-badge" id="wRole">-</span></div>
+                <div class="top-actions">
+                    <button class="admin-toggle-btn" id="adminToggleBtn" style="display:none;" onclick="toggleAdminPanel()" data-i18n="admin_btn">⚙️ એડમિન</button>
+                    <button class="view-member-btn" id="viewMemberBtn" style="display:none;" onclick="openModal('viewModal')" data-i18n="view_btn">🔍 સભ્ય</button>
+                    <button class="logout-btn" onclick="resetPage()" data-i18n="logout_btn">🚪 લોગ-આઉટ</button>
+                </div>
+            </div>
+
+            <div class="live-indicator"><span class="live-dot"></span><span id="liveUpdateText">🔄 લાઇવ અપડેટ (AI & Biometric Enabled)</span></div>
+
+            <div class="tab-nav" id="tabNav">
+                <button class="active" data-tab="tabHome" onclick="switchTab('tabHome')">🏠 HOME</button>
+                <button data-tab="tabDashboard" onclick="switchTab('tabDashboard'); renderCharts();" data-i18n="tab_dashboard">📊 ડેશબોર્ડ</button>
+                <button data-tab="tabPassbook" onclick="switchTab('tabPassbook')" data-i18n="tab_passbook">📖 પાસબુક</button>
+                <button data-tab="tabProfile" onclick="switchTab('tabProfile')" data-i18n="tab_profile">👤 પ્રોફાઇલ</button>
+                <button data-tab="tabMonthly" id="tabMonthlyBtn" style="display:none;" onclick="switchTab('tabMonthly')">📥 માસિક જમા</button>
+                <button data-tab="tabBankInterest" id="tabBankInterestBtn" style="display:none;" onclick="switchTab('tabBankInterest')">🏛️ બેંકનો વહીવટ</button>
+                <button data-tab="tabPrintReports" id="tabPrintReportsBtn" style="display:none;" onclick="switchTab('tabPrintReports')">🖨️ પ્રિન્ટ રિપોર્ટ</button>
+                <button data-tab="tabRights" id="tabRightsBtn" style="display:none;" onclick="switchTab('tabRights')" data-i18n="tab_rights">🔐 અધિકાર</button>
+                <button data-tab="tabMessages" id="tabMessagesBtn" onclick="switchTab('tabMessages')" class="notification-badge">💬 સંદેશા <span class="badge hidden" id="msgBadge">0</span></button>
+                <button data-tab="tabCalculator" onclick="switchTab('tabCalculator')" data-i18n="tab_calculator">🧮 કેલ્ક્યુલેટર</button>
+            </div>
+
+            <!-- HOME TAB -->
+            <div id="tabHome" class="tab-content active">
+                <div class="home-content" style="position:relative; overflow:hidden; border-radius:16px;">
+                    <div style="position:relative; z-index:20;">
+                        <div class="home-logo-wrap"><img src="https://lh3.googleusercontent.com/d/1pLd8AdiDVSZfGQ5etl6XpN4mxUeoGda2" alt="Logo"></div>
+                        <h1>આંગનવીલા બચત મંડળ</h1>
+                        <div id="fest-badge-home" class="festival-badge" style="display:none; margin:10px 0;"></div>
+                        <div class="sub-glow">🏠 <span>પાલનપુર</span></div>
+                        <div class="home-creator"><p>📱 <strong></strong></p><p class="highlight-name">"૧૦૦% સુરક્ષિત બચત અને સ્માર્ટ વહીવટ"</p></div>
+                        <div class="version-badge-home">⚡ v3.4.0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- DASHBOARD TAB -->
+            <div id="tabDashboard" class="tab-content">
+                <h3 style="margin:4px 0 10px;font-size:1.1rem;color:var(--text-primary);display:flex;align-items:center;gap:8px;" data-i18n="dashboard_title">📊 નાણાકીય સ્થિતિ અને ગ્રાફ્સ</h3>
+                <div class="dashboard-grid" id="dashboardStats">
+                    <div class="stat-card blue"><span class="stat-icon">👥</span><div class="number" id="statMembers">0</div><div class="label" data-i18n="stat_members">કુલ સભ્યો</div><div class="stat-sub">સક્રિય સભ્યો</div></div>
+                    <div class="stat-card green"><span class="stat-icon">💰</span><div class="number" id="statFunds">₹ 0</div><div class="label" data-i18n="stat_savings">કુલ જમા બચત</div><div class="stat-sub">સભ્યોની જમા</div></div>
+                    <div class="stat-card purple"><span class="stat-icon">🏛️</span><div class="number" id="statBankFD">₹ 4,00,000</div><div class="label">બેંક FD</div><div class="stat-sub">સ્થિર રોકાણ</div></div>
+                    <div class="stat-card gold"><span class="stat-icon">💸</span><div class="number" id="statLoansGiven">₹ 0</div><div class="label" data-i18n="stat_loans">આપેલ કુલ કરજ</div><div class="stat-sub">સભ્યોને આપેલ</div></div>
+                    <div class="stat-card pink"><span class="stat-icon">⚖️</span><div class="number" id="statOpeningBalance">₹ 0</div><div class="label">ચોખ્ખી ઉપલબ્ધ સિલક</div><div class="stat-sub">જમા − FD − કરજ</div></div>
+                </div>
+                <!-- લાઈવ ચાર્ટ કેન્વાસ -->
+                <div style="background:rgba(255,255,255,0.4); padding:15px; border-radius:16px; margin-top:15px;">
+                    <canvas id="financialChart" style="max-height:220px; width:100%;"></canvas>
+                </div>
+                <div class="dashboard-meta"><div>🔄 છેલ્લું અપડેટ: <span id="dashboardLastUpdate">-</span></div><div>📅 નાણાંકીય વર્ષ: <span id="dashboardFY">2026-27</span></div></div>
+            </div>
+
+            <!-- PASSBOOK TAB -->
+            <div id="tabPassbook" class="tab-content">
+                <div class="member-badge"><span data-i18n="member_id">🆔 સભાસદ નં</span>: <span id="bMemberNo">-</span></div>
+                <div class="bill-header"><img src="https://lh3.googleusercontent.com/d/1pLd8AdiDVSZfGQ5etl6XpN4mxUeoGda2" alt="Logo" class="main-logo"><h3 data-i18n="passbook_title">📖 પાસ બુક</h3><p id="bDate"></p></div>
+                <div class="bill-row" style="border-bottom:2px solid rgba(46,125,50,0.04);border-radius:0;"><strong data-i18n="name_label">📛 સભાસદનું નામ:</strong> <span id="bName" style="font-weight:700;color:var(--green-400);"></span></div>
+                <div class="bill-row"><strong data-i18n="mobile_label">📱 મોબાઈલ:</strong> <span id="bMobile"></span></div>
+                <div class="bill-row"><strong data-i18n="address_label">🏠 સરનામું:</strong> <span id="bAddress"></span></div>
+                <div class="bill-row"><strong data-i18n="building_label">🔢 મકાન નંબર:</strong> <span id="bBuilding"></span></div>
+                <div class="bill-section section-saving">💰 બચત</div>
+                <div class="bill-row"><span id="dynamicMonthLabel">📆 ચાલુ માસ સુધીની જમા:</span> <strong>₹ <span id="bYearly">0</span></strong></div>
+                <div class="bill-row"><span data-i18n="total_savings">💰 સભાસદની આજ દિન સુધીની કુલ બચત:</span> <strong style="color:var(--green-400);">₹ <span id="bTotal">0</span></strong></div>
+                
+                <div id="loanDetailsContainer">
+                    <div class="bill-section section-loan">🏦 કરજની વિગત</div>
+                    <div class="bill-row"><span data-i18n="loan_amount">💰 લીધેલ કરજ:</span> <strong>₹ <span id="bLoanAmt">0</span></strong></div>
+                    <div class="bill-row" id="checkDetailsRow" style="display:none;"><span data-i18n="check_details">📄 ચેક નં અને તારીખ:</span><strong><span id="bCheckNo">-</span> | <span id="bCheckDate">-</span></strong></div>
+                    <div class="bill-row"><span data-i18n="emi">📊 EMI (હપ્તો):</span> <strong>₹ <span id="bLoanInst">0</span></strong></div>
+                    <div class="bill-row"><span data-i18n="interest_paid">📈 ભરેલ કુલ વ્યાજ:</span> <strong>₹ <span id="bLoanIntTotal">0</span></strong></div>
+                    <div class="bill-row"><span data-i18n="principal_paid">💰 ભરેલ કુલ મુદ્દલ:</span> <strong>₹ <span id="bLoanPri">0</span></strong></div>
+                    <div class="bill-row"><span data-i18n="total_repaid">💳 કુલ ભરપાઇ થયેલ:</span> <strong>₹ <span id="bPaidLoan">0</span></strong></div>
+                    <div class="bill-row"><span data-i18n="inst_paid">✅ જમા હપ્તા:</span> <strong><span id="bInstPaid">0</span></strong></div>
+                    <div class="bill-row"><span data-i18n="inst_pending">⏳ બાકી હપ્તા:</span> <strong><span id="bInstPending">0</span></strong></div>
+                    <div class="bill-row total-due-box"><span data-i18n="remaining_loan">📉 કુલ બાકી કરજ:</span> <strong>₹ <span id="bTotalRemLoan">0</span></strong></div>
+                </div>
+                <div id="noLoanMessage" class="no-loan-box" style="display:none;"><strong data-i18n="no_loan">🎉 અભિનંદન!</strong><br data-i18n="no_loan_msg">કોઈ કરજ લીધેલ નથી.</div>
+                <div class="action-group">
+                    <button type="button" class="print-btn" onclick="viewPassbookPreview()" data-i18n="print_passbook">👁️ પાસબુક જુઓ / 🖨️ પ્રિન્ટ</button>
+                    <button type="button" class="reset-btn" onclick="resetPage()" data-i18n="reset_btn">🔄 રીસેટ</button>
+                    <button type="button" class="loan-btn" onclick="openLoanModal()" data-i18n="loan_apply">📝 કરજ અરજી</button>
+                    <button type="button" id="selfNocBtn" class="noc-btn" onclick="generateNOC()" data-i18n="noc_gen_self" style="display:none;">📄 NOC</button>
+                </div>
+            </div>
+
+            <!-- PROFILE TAB -->
+            <div id="tabProfile" class="tab-content">
+                <h3 style="margin:6px 0 12px;font-size:1.1rem;color:var(--text-primary);display:flex;align-items:center;gap:8px;" data-i18n="profile_title">👤 મારી પ્રોફાઇલ</h3>
+                <div id="profileContainer">
+                    <div class="profile-cover">
+                        <span class="profile-role-tag" id="profileRoleTag">સભ્ય</span>
+                        <div class="profile-inner">
+                            <div class="profile-avatar" id="profileAvatar">👤</div>
+                            <div class="profile-info">
+                                <div class="p-name" id="profileName">-</div>
+                                <div class="p-detail"><strong>🆔 સભાસદ નં:</strong> <span id="profileMemberNo">-</span></div>
+                                <div class="p-detail"><strong>📱 મોબાઈલ:</strong> <span id="profileMobile">-</span></div>
+                                <div class="p-detail"><strong>🏠 સરનામું:</strong> <span id="profileAddress">-</span></div>
+                                <div class="p-detail"><strong>🔢 મકાન નંબર:</strong> <span id="profileBuilding">-</span></div>
+                                <div class="profile-badges">
+                                    <span class="badge-item green">💰 બચત <span class="num" id="profileSavings">₹ 0</span></span>
+                                    <span class="badge-item pink">🏦 કરજ <span class="num" id="profileLoan">₹ 0</span></span>
+                                    <span class="badge-item gold">📈 વાર્ષિક <span class="num" id="profileYearly">₹ 0</span></span>
+                                    <span class="badge-item">📊 EMI <span class="num" id="profileEmi">₹ 0</span></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MONTHLY -->
+            <div id="tabMonthly" class="tab-content">
+                <h3 style="margin:6px 0 10px;font-size:1.1rem;color:var(--text-primary);display:flex;align-items:center;gap:8px;">📥 માસિક જમા</h3>
+                <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:8px;">સભાસદ અને મહિનો પસંદ કરીને રકમ એન્ટર કરો. (ચાલુ મહિનો ડિફોલ્ટ)</p>
+                <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;background:rgba(255,255,255,0.3);padding:14px;border-radius:16px;border:1px solid rgba(46,125,50,0.04);">
+                    <div style="flex:1;min-width:150px;"><label style="font-weight:600;font-size:0.8rem;display:block;color:var(--text-muted);">👤 સભાસદ</label><select id="monthlyMemberSelect" style="width:100%;padding:10px;border-radius:12px;border:2px solid rgba(46,125,50,0.06);background:rgba(255,255,255,0.5);color:var(--text-primary);"></select></div>
+                    <div style="flex:1;min-width:150px;"><label style="font-weight:600;font-size:0.8rem;display:block;color:var(--text-muted);">📅 મહિનો</label><select id="monthlyMonthSelect" style="width:100%;padding:10px;border-radius:12px;border:2px solid rgba(46,125,50,0.06);background:rgba(255,255,255,0.5);color:var(--text-primary);"></select></div>
+                    <div style="flex:0 0 120px;"><label style="font-weight:600;font-size:0.8rem;display:block;color:var(--text-muted);">💰 બચત (₹)</label><input type="number" id="monthlyAmount" value="" placeholder="0" min="0" step="1" style="width:100%;padding:10px;border-radius:12px;border:2px solid rgba(46,125,50,0.06);background:rgba(255,255,255,0.5);color:var(--text-primary);"></div>
+                    <div style="flex:0 0 120px;" id="emiInputContainer">
+    <label for="emiAmount" style="font-weight:600;font-size:0.8rem;display:block;color:var(--text-muted);">🏦 EMI (₹)</label>
+    <input type="number" id="emiAmount" placeholder="0" min="0" step="1" style="width:100%;padding:10px;border-radius:12px;border:2px solid rgba(46,125,50,0.06);background:rgba(255,255,255,0.5);color:var(--text-primary);">
+</div>
+                    <button id="monthlySaveBtn" onclick="saveMonthlyDeposit()" style="padding:10px 24px;border:none;border-radius:12px;background:var(--gradient-secondary);color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">💾 જમા કરો</button>
+                </div>
+                <div id="monthlyStatus" style="margin:10px 0;font-weight:600;min-height:24px;"></div>
+                <div id="monthlyTableContainer" style="margin-top:12px;overflow-x:auto;background:rgba(255,255,255,0.3);border-radius:16px;padding:10px;border:1px solid rgba(46,125,50,0.04);"><p style="color:var(--text-muted);text-align:center;padding:12px;">👆 સભાસદ પસંદ કરતાં તેની માસિક જમા વિગત દેખાશે.</p></div>
+            </div>
+            
+            <!-- BANK TAB -->
+            <div id="tabBankInterest" class="tab-content">
+                <h3 style="margin:6px 0 10px;font-size:1.1rem;color:var(--text-primary);display:flex;align-items:center;gap:8px;">🏛️ બેંકનો વહીવટ</h3>
+                <div style="display:flex;flex-wrap:wrap;gap:12px;background:rgba(255,255,255,0.3);padding:16px;border-radius:16px;border:1px solid rgba(46,125,50,0.04);">
+                    <div style="flex:1;min-width:120px;"><label style="font-weight:600;font-size:0.8rem;display:block;color:var(--text-muted);">📅 તારીખ</label><input type="date" id="bankDate" style="width:100%;padding:10px;border-radius:12px;border:2px solid rgba(46,125,50,0.06);background:rgba(255,255,255,0.5);color:var(--text-primary);"></div>
+                    <div style="flex:1;min-width:120px;"><label style="font-weight:600;font-size:0.8rem;display:block;color:var(--text-muted);">📝 વર્ણન</label><input type="text" id="bankDesc" placeholder="ઉદા. FD, વ્યાજ" style="width:100%;padding:10px;border-radius:12px;border:2px solid rgba(46,125,50,0.06);background:rgba(255,255,255,0.5);color:var(--text-primary);"></div>
+                    <div style="flex:0 0 100px;"><label style="font-weight:600;font-size:0.8rem;display:block;color:var(--text-muted);">💰 જમા</label><input type="number" id="bankDeposit" placeholder="0" style="width:100%;padding:10px;border-radius:12px;border:2px solid rgba(46,125,50,0.06);background:rgba(255,255,255,0.5);color:var(--text-primary);"></div>
+                    <div style="flex:0 0 100px;"><label style="font-weight:600;font-size:0.8rem;display:block;color:var(--text-muted);">💸 ઉપાડ</label><input type="number" id="bankWithdraw" placeholder="0" style="width:100%;padding:10px;border-radius:12px;border:2px solid rgba(46,125,50,0.06);background:rgba(255,255,255,0.5);color:var(--text-primary);"></div>
+                    <div style="flex:0 0 100px;"><label style="font-weight:600;font-size:0.8rem;display:block;color:var(--text-muted);">📈 વ્યાજ દર (%)</label><input type="number" id="bankRate" placeholder="7.5" step="0.1" style="width:100%;padding:10px;border-radius:12px;border:2px solid rgba(46,125,50,0.06);background:rgba(255,255,255,0.5);color:var(--text-primary);"></div>
+                    <button onclick="addBankTransaction()" style="padding:10px 24px;border:none;border-radius:12px;background:var(--gradient-gold);color:#fff;font-weight:700;cursor:pointer;">➕ ઉમેરો</button>
+                </div>
+                <div id="bankSummary" style="margin-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;"></div>
+                <div id="bankTransactionList" style="margin-top:12px;overflow-x:auto;background:rgba(255,255,255,0.3);border-radius:16px;padding:10px;border:1px solid rgba(46,125,50,0.04);"></div>
+            </div>
+
+            <!-- PRINT REPORTS TAB -->
+            <div id="tabPrintReports" class="tab-content">
+                <h3 style="margin:6px 0 10px;font-size:1.1rem;color:var(--text-primary);display:flex;align-items:center;gap:8px;">🖨️ પ્રિન્ટ રિપોર્ટ</h3>
+                <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:8px;">નીચેના મેનુ વિકલ્પોમાંથી એક પસંદ કરો – રિપોર્ટ તરત નીચે દેખાશે અને પ્રિન્ટ/PDF ડાઉનલોડ કરી શકાશે.</p>
+                <div class="print-menu-grid">
+                    <div class="print-menu-card" onclick="renderReport('memberList')"><span class="icon">📋</span><div class="title">૧. સભાસદોની યાદી</div><div class="desc">નં, નામ, મોબાઇલ, મકાન નં.</div></div>
+                    <div class="print-menu-card" onclick="renderReport('individualSavings')"><span class="icon">📒</span><div class="title">૨. વ્યક્તિગત બચત રજીસ્ટર</div><div class="desc">દરેક સભ્યની માસિક બચતની સંપૂર્ણ વિગત</div></div>
+                    <div class="print-menu-card" onclick="renderReport('loanBorrowers')"><span class="icon">🏦</span><div class="title">૩. કરજ લેનારની યાદી</div><div class="desc">ચેક, તારીખ, સાક્ષી-૧, સાક્ષી-૨</div></div>
+                    <div class="print-menu-card" onclick="renderReport('allAccounts')"><span class="icon">📊</span><div class="title">૪. તમામ ખાતાની વિગત</div><div class="desc">બચત, કરજ, EMI, વ્યાજ, મુદ્દલ</div></div>
+                    <div class="print-menu-card" onclick="renderReport('summary')" style="background:rgba(249,168,37,0.04);border-color:rgba(249,168,37,0.06);"><span class="icon">📈</span><div class="title">૫. સમરી રિપોર્ટ</div><div class="desc">કુલ બચત, કરજ, વ્યાજ, સિલક</div></div>
+                </div>
+                <div id="printReportContainer" style="margin-top:12px; display:none;"></div>
+            </div>
+
+            <!-- RIGHTS TAB -->
+            <div id="tabRights" class="tab-content">
+                <h3 style="margin:6px 0 10px;font-size:1.1rem;color:var(--text-primary);display:flex;align-items:center;gap:8px;">🔐 પરમિશન વ્યવસ્થાપન</h3>
+                <p style="color:var(--text-secondary);font-size:0.85rem;margin-bottom:8px;">ℹ️ અહીં તમે સભ્યોને NOC, પ્રિન્ટ રિપોર્ટ, માસિક જમા અને બેંકની પરમિશન આપી/રદ કરી શકો છો. (ફક્ત એડમિન)</p>
+                <div id="rightsTableContainer" data-loaded="false"><div style="text-align:center;padding:16px;color:var(--text-muted);">⏳ ટૅબ ખોલો ત્યારે લોડ થશે...</div></div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+                    <button onclick="loadRights()" style="padding:8px 20px;border:none;border-radius:10px;background:var(--gradient-primary);color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:0.85rem;">🔄 તાજું કરો</button>
+                    <button onclick="saveAllPermissions()" style="padding:8px 20px;border:none;border-radius:10px;background:var(--gradient-secondary);color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:0.85rem;">💾 સેવ કરો</button>
+                </div>
+            </div>
+
+            <!-- MESSAGES TAB -->
+            <div id="tabMessages" class="tab-content">
+                <h3 style="margin:6px 0 10px;font-size:1.1rem;color:var(--text-primary);display:flex;align-items:center;gap:8px;">💬 સંદેશા</h3>
+                <div id="messagesContainer">
+                    <div id="messageCompose" style="background:rgba(255,255,255,0.3);border-radius:16px;padding:16px;border:1px solid rgba(46,125,50,0.04);margin-bottom:16px;">
+                        <h4 style="margin-bottom:8px;color:var(--text-secondary);">📝 નવો સંદેશ લખો</h4>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                            <select id="messageRecipient" style="flex:1;min-width:120px;padding:8px 12px;border-radius:12px;border:2px solid rgba(46,125,50,0.06);background:rgba(255,255,255,0.5);color:var(--text-primary);font-size:0.85rem;">
+                                <option value="ALL">-- બધા સભ્યોને મોકલો --</option>
+                            </select>
+                            <button onclick="sendMessageToAll()" style="padding:6px 16px;border:none;border-radius:10px;background:var(--gradient-gold);color:#fff;font-weight:700;cursor:pointer;font-size:0.8rem;">📨 બધાને મોકલો</button>
+                        </div>
+                        <textarea id="messageInput" placeholder="અહીં તમારો સંદેશ લખો (૫૦ શબ્દો સુધી)..." style="width:100%;padding:12px;border-radius:12px;border:2px solid rgba(46,125,50,0.06);background:rgba(255,255,255,0.5);color:var(--text-primary);font-size:0.95rem;min-height:80px;resize:vertical;"></textarea>
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;flex-wrap:wrap;gap:8px;">
+                            <span id="wordCount" style="font-size:0.8rem;color:var(--text-muted);">૦ / ૫૦ શબ્દો</span>
+                            <button onclick="sendMessage()" style="padding:10px 28px;border:none;border-radius:12px;background:var(--gradient-secondary);color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">📤 મોકલો</button>
+                        </div>
+                        <div id="messageStatus" style="margin-top:8px;font-weight:600;min-height:24px;"></div>
+                    </div>
+                    <div id="messagesList" style="background:rgba(255,255,255,0.3);border-radius:16px;padding:16px;border:1px solid rgba(46,125,50,0.04);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                            <h4 style="color:var(--text-secondary);">📥 સંદેશાઓ</h4>
+                            <div style="display:flex;gap:8px;">
+                                <button onclick="markAllRead()" style="padding:4px 12px;border:none;border-radius:8px;background:var(--gradient-blue);color:#fff;font-weight:700;cursor:pointer;font-size:0.7rem;">✅ બધા વાંચ્યા</button>
+                                <button onclick="deleteSelectedMessages()" style="padding:4px 12px;border:none;border-radius:8px;background:var(--red-400, #e53935);color:#fff;font-weight:700;cursor:pointer;font-size:0.7rem;">🗑️ પસંદ કાઢો</button>
+                            </div>
+                        </div>
+                        <div id="messagesListContainer"><p style="color:var(--text-muted);text-align:center;padding:20px;">⏳ લોડ થઈ રહ્યું છે...</p></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CALCULATOR TAB -->
+            <div id="tabCalculator" class="tab-content">
+                <h3 style="margin:6px 0 10px;font-size:1.1rem;color:var(--text-primary);display:flex;align-items:center;gap:8px;" data-i18n="calc_title">🧮 વ્યાજ કેલ્ક્યુલેટર</h3>
+                <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:8px;" data-i18n="calc_sub">📊 કરજ પર વ્યાજની ગણતરી (1% થી 16% સુધી)</p>
+                <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
+                    <div style="flex:1;min-width:110px;"><label style="font-weight:600;font-size:0.8rem;display:block;color:var(--text-muted);" data-i18n="calc_amount">💵 કરજ રકમ (₹)</label><input type="number" id="calcAmount" placeholder="ઉદા. 50000" style="padding:10px 14px;border:2px solid rgba(46,125,50,0.06);border-radius:12px;width:100%;font-size:0.95rem;background:rgba(255,255,255,0.5);color:var(--text-primary);"></div>
+                    <div style="flex:1;min-width:90px;"><label style="font-weight:600;font-size:0.8rem;display:block;color:var(--text-muted);" data-i18n="calc_rate">📈 વ્યાજ દર (%)</label><select id="calcRate" style="padding:10px 14px;border:2px solid rgba(46,125,50,0.06);border-radius:12px;width:100%;font-size:0.95rem;background:rgba(255,255,255,0.5);color:var(--text-primary);"><script>for(var r=1;r<=16;r++){document.write('<option value="'+r+'">'+r+'%</option>');}</script></select></div>
+                    <div style="flex:1;min-width:90px;"><label style="font-weight:600;font-size:0.8rem;display:block;color:var(--text-muted);" data-i18n="calc_months">📆 મહિના</label><input type="number" id="calcMonths" placeholder="ઉદા. 12" style="padding:10px 14px;border:2px solid rgba(46,125,50,0.06);border-radius:12px;width:100%;font-size:0.95rem;background:rgba(255,255,255,0.5);color:var(--text-primary);"></div>
+                    <button onclick="calculateInterest()" style="padding:10px 22px;border:none;border-radius:12px;background:var(--gradient-secondary);color:#fff;font-weight:700;cursor:pointer;font-size:0.95rem;display:inline-flex;align-items:center;gap:6px;">🧮 ગણતરી</button>
+                </div>
+                <div id="calcResult" style="margin-top:12px;background:rgba(255,255,255,0.3);border-radius:14px;padding:14px 18px;border:1px solid rgba(46,125,50,0.04);display:none;"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;"><div style="background:rgba(255,255,255,0.3);padding:10px;border-radius:10px;text-align:center;"><div style="font-size:0.75rem;color:var(--text-muted);" data-i18n="calc_emi">📊 EMI</div><div id="calcEmi" style="font-size:1.2rem;font-weight:800;color:var(--green-400);">₹ 0</div></div><div style="background:rgba(255,255,255,0.3);padding:10px;border-radius:10px;text-align:center;"><div style="font-size:0.75rem;color:var(--text-muted);" data-i18n="calc_interest">📈 કુલ વ્યાજ</div><div id="calcInterest" style="font-size:1.2rem;font-weight:800;color:var(--gold-400, #f9a825);">₹ 0</div></div><div style="background:rgba(255,255,255,0.3);padding:10px;border-radius:10px;text-align:center;"><div style="font-size:0.75rem;color:var(--text-muted);" data-i18n="calc_total">💳 કુલ ચુકવણી</div><div id="calcTotal" style="font-size:1.2rem;font-weight:800;color:var(--green-400);">₹ 0</div></div></div></div>
+                <div style="margin-top:10px;background:rgba(255,255,255,0.3);border-radius:12px;padding:10px 14px;border:1px solid rgba(46,125,50,0.04);"><p style="font-size:0.8rem;color:var(--text-muted);" data-i18n="calc_note">ℹ️ તમે પસંદ કરેલ વ્યાજ દર મુજબ ગણતરી થશે.</p></div>
+            </div>
+
+            <!-- ADMIN PANEL -->
+            <div id="adminPanel" class="admin-panel">
+                <div class="panel-header"><span data-i18n="admin_panel_title">⚙️ એડમિન કંટ્રોલ</span><button class="close-btn" onclick="closeAdminPanel()">✕</button></div>
+                <div class="panel-body">
+                    <div class="input-group"><input type="text" id="adminSearchInput" placeholder="📱 મોબાઇલ / સભાસદ નં."><button id="adminSearchBtn" onclick="adminLoadMember()">🔍 સર્ચ</button></div>
+                    <div id="adminLoadedMemberInfo" style="margin:4px 0;font-size:0.9rem;color:var(--text-secondary);"><span id="adminLoadedName">-</span> (સભા.નં: <span id="adminLoadedNo">-</span>)</div>
+                    <div class="admin-actions">
+                        <button class="btn-reset-pin" id="adminResetPinBtn" onclick="adminResetPin()">🔐 PIN</button>
+                        <button class="btn-gen-noc" id="adminGenNocBtn" onclick="adminGenerateNOC()">📄 NOC</button>
+                        <button class="btn-back" id="adminBackBtn" onclick="adminBackToOwn()">🔙 પાછા</button>
+                        <button class="btn-export" id="adminExportBtn" onclick="exportAllMembers()" style="display:none;">📊 CSV</button>
+                    </div>
+                    <h4 style="margin:15px 0 6px;font-size:0.9rem;color:var(--text-secondary);display:flex;align-items:center;gap:6px;">➕ નવો સભ્ય ઉમેરો</h4>
+                    <div class="input-group"><input type="text" id="newMemNo" placeholder="સભાસદ નં" style="min-width:70px;"><input type="text" id="newMemName" placeholder="સભાસદનું નામ"><input type="number" id="newMemMobile" placeholder="મોબાઈલ નં"><button onclick="addNewMemberFunc()" style="background:var(--gradient-green, #2e7d32);">ઉમેરો</button></div>
+                    <div id="roleManageSection" style="display:none;border-top:1px solid rgba(46,125,50,0.04);padding-top:10px;margin-top:10px;">
+                        <h4 style="margin:10px 0 6px;font-size:0.9rem;color:var(--text-secondary);display:flex;align-items:center;gap:6px;">🎯 રોલ મેનેજ</h4>
+                        <div class="input-group"><input type="text" id="roleSearchInput" placeholder="📱 મોબાઇલ / સભાસદ નં."><button id="roleSearchBtn" onclick="adminLoadRole()">🔍 શોધો</button></div>
+                        <div id="roleResult"><div class="role-list-item"><span id="roleMemberName">-</span><select id="roleSelect" class="role-select"><option value="member">👤 સભ્ય</option><option value="president">👑 પ્રમુખ</option><option value="secretary">📋 મંત્રી</option><option value="admin">⚙️ એડમિન</option></select><button class="btn-role-save" id="roleSaveBtn" onclick="adminSaveRole()">💾 સેવ</button></div></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="footer-copyright">🏦 આંગનવીલા બચત મંડળ · પાલનપુર<div class="credit">⚡ @2026 Powered by Gaurav Parmar, Anganvilla-39</div><div class="version">⚡ v3.4.0</div></div>
+        </div>
+    </div>
+
+    <!-- ===== જાવાસ્ક્રિપ્ટ (AI ચેટ, બાયોમેટ્રિક, માસિક જમા, તહેવારો, ડાર્ક મોડ અને ચાર્ટ્સ) ===== -->
+    <script id="advanced-features-js">
+    function toggleDarkMode() {
+        document.body.classList.toggle('dark-mode');
+        localStorage.setItem('darkMode', document.body.classList.contains('dark-mode') ? 'enabled' : 'disabled');
+    }
+    if(localStorage.getItem('darkMode') === 'enabled') { document.body.classList.add('dark-mode'); }
+    // સફળ લૉગિન થયા પછી આ ફંક્શન કૉલ કરો
+function saveLoginCredentials(mobile, pin) {
+    if(mobile && pin) {
+        localStorage.setItem('savedMobile', mobile);
+        localStorage.setItem('savedPin', pin);
+        
+        // બાયોમેટ્રિક પાસકી રજીસ્ટર કરવા માટે
+        if (window.PublicKeyCredential && typeof registerBiometricPasskey === 'function') {
+            registerBiometricPasskey(mobile);
+        }
+    }
+}
+
+    // ૧. લાઈવ AI ચેટબોટ (Google Sheet & Apps Script સાથે જોડાયેલું)
+    function toggleAIChat() {
+        var win = document.getElementById('aiChatWindow');
+        win.style.display = (win.style.display === 'flex') ? 'none' : 'flex';
+    }
+
+    function sendAIChatMessage() {
+        var input = document.getElementById('aiChatInput');
+        var text = input.value.trim();
+        if(!text) return;
+        
+        var body = document.getElementById('aiChatBody');
+        body.innerHTML += `<div style="background:var(--green-400, #2e7d32); color:white; padding:8px 12px; border-radius:10px; align-self:flex-end; max-width:85%;">${text}</div>`;
+        input.value = '';
+        body.scrollTop = body.scrollHeight;
+
+        // લોડિંગ સ્ટેટસ
+        var loadId = 'load_' + Date.now();
+        body.innerHTML += `<div id="${loadId}" style="background:rgba(46,125,50,0.1); color:#1a3a2a; padding:8px 12px; border-radius:10px; align-self:flex-start; max-width:85%;">⏳ હિસાબ ચકાસી રહ્યો છું...</div>`;
+        body.scrollTop = body.scrollHeight;
+
+        // સભ્ય નંબર / મોબાઈલ મેળવો
+        var memberId = '';
+        if (document.getElementById('bMemberNo') && document.getElementById('bMemberNo').innerText !== '-') {
+            memberId = document.getElementById('bMemberNo').innerText.trim();
+        } else if (document.getElementById('mobileNumber')) {
+            memberId = document.getElementById('mobileNumber').value.trim();
+        }
+
+        // Google Apps Script API Call
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler(function(botReply) {
+                    var loader = document.getElementById(loadId);
+                    if(loader) loader.remove();
+                    body.innerHTML += `<div style="background:rgba(46,125,50,0.1); color:#1a3a2a; padding:8px 12px; border-radius:10px; align-self:flex-start; max-width:85%;">${botReply}</div>`;
+                    body.scrollTop = body.scrollHeight;
+                })
+                .withFailureHandler(function(err) {
+                    var loader = document.getElementById(loadId);
+                    if(loader) loader.remove();
+                    body.innerHTML += `<div style="background:rgba(255,0,0,0.1); color:red; padding:8px 12px; border-radius:10px; align-self:flex-start; max-width:85%;">સર્વર કનેક્શનમાં ખામી આવી છે.</div>`;
+                    body.scrollTop = body.scrollHeight;
+                })
+                .askBachatBot(text, memberId);
+        } else {
+            // ઑફલાઇન / લોકલ ફોલબેક મોડ
+            setTimeout(function() {
+                var loader = document.getElementById(loadId);
+                if(loader) loader.remove();
+                body.innerHTML += `<div style="background:rgba(46,125,50,0.1); color:#1a3a2a; padding:8px 12px; border-radius:10px; align-self:flex-start; max-width:85%;">વિગતો મેળવવા માટે કૃપા કરીને પહેલાં લૉગિન કરો.</div>`;
+                body.scrollTop = body.scrollHeight;
+            }, 600);
+        }
+    }
+
+    // ૧. બાયોમેટ્રિક રજીસ્ટ્રેશન (જ્યારે યુઝર પહેલીવાર સફળ લૉગિન કરે ત્યારે કૉલ કરો)
+function registerBiometricPasskey(mobile) {
+    if (!window.PublicKeyCredential) return;
+    
+    const challenge = new Uint8Array(32);
+    window.crypto.getRandomValues(challenge);
+    
+    const userId = Uint8Array.from(mobile, c => c.charCodeAt(0));
+
+    navigator.credentials.create({
+        publicKey: {
+            challenge: challenge,
+            rp: { name: "આંગનવીલા બચત મંડળ", id: window.location.hostname },
+            user: {
+                id: userId,
+                name: mobile,
+                displayName: "સભાસદ " + mobile
+            },
+            pubKeyCredParams: [
+                { alg: -7, type: "public-key" },   // ES256
+                { alg: -257, type: "public-key" }  // RS256
+            ],
+            timeout: 60000,
+            attestation: "none",
+            authenticatorSelection: {
+                userVerification: "required",
+                authenticatorAttachment: "platform" // ફોન કે લેપટોપનું બિલ્ટ-ઇન સેન્સર (Fingerprint/Face)
+            }
+        }
+    }).then(function(newCredential) {
+        localStorage.setItem('biometricRegistered', 'true');
+        console.log("બાયોમેટ્રિક સફળતાપૂર્વક સેટ થઈ ગયું છે.");
+    }).catch(function(err) {
+        console.log("બાયોમેટ્રિક રજીસ્ટ્રેશન રદ થયું અથવા સપોર્ટ નથી:", err);
+    });
+}
+
+// ૨. વાસ્તવિક બાયોમેટ્રિક સેન્સર ટ્રિગર કરવા માટેનું ફંક્શન
+function startBiometricAuth() {
+    var savedMobile = localStorage.getItem('savedMobile');
+    var savedPin = localStorage.getItem('savedPin');
+
+    if (!savedMobile || !savedPin) {
+        alert('કૃપા કરીને પ્રથમ વખત મોબાઇલ અને પિન નાખીને લૉગિન કરો.');
+        return;
+    }
+
+    if (!window.PublicKeyCredential) {
+        alert('આ બ્રાઉઝર બાયોમેટ્રિક સપોર્ટ કરતું નથી.');
+        executeDirectLogin(savedMobile, savedPin);
+        return;
+    }
+
+    const challenge = new Uint8Array(32);
+    window.crypto.getRandomValues(challenge);
+
+    // આ લાઈન ખરેખર ડિવાઇસનું ફિંગરપ્રિન્ટ/ફેસ અનલોક સેન્સર ખોલશે
+    navigator.credentials.get({
+        publicKey: {
+            challenge: challenge,
+            timeout: 60000,
+            userVerification: "required"
+        }
+    }).then(function (assertion) {
+        // જો યુઝરે સફળતાપૂર્વક ફિંગરપ્રિન્ટ આપી દીધું, તો જ લૉગિન થશે
+        executeDirectLogin(savedMobile, savedPin);
+    }).catch(function (err) {
+        console.error("બાયોમેટ્રિક સ્કેન નિષ્ફળ ગયું કે રદ થયું:", err);
+        alert('ફિંગરપ્રિન્ટ વેરિફિકેશન થઈ શક્યું નહીં. કૃપા કરીને પિનથી લૉગિન કરો.');
+    });
+}
+
+// ૩. ડાયરેક્ટ લૉગિન હેલ્પર
+function executeDirectLogin(mobile, pin) {
+    document.getElementById('mobileNumber').value = mobile;
+    document.getElementById('userPin').value = pin;
+    if (typeof processAction === 'function') {
+        processAction();
+    }
+}
+
+    // વોઈસ સર્ચ
+    function startVoiceSearch() {
+        if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+            alert('તમારું બ્રાઉઝર વોઈસ સર્ચ સપોર્ટ કરતું નથી.');
+            return;
+        }
+        var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        var recognition = new SpeechRecognition();
+        recognition.lang = 'gu-IN';
+        recognition.start();
+
+        recognition.onresult = function(event) {
+            var speechResult = event.results[0][0].transcript;
+            var numbersOnly = speechResult.replace(/[^0-9]/g, '');
+            if(numbersOnly) {
+                document.getElementById('mobileNumber').value = numbersOnly;
+            } else {
+                alert('કૃપા કરીને સ્પષ્ટ મોબાઈલ નંબર બોલો: ' + speechResult);
+            }
+        };
+    }
+
+    // ચાર્ટ્સ રેન્ડરિંગ
+    let myChart = null;
+    function renderCharts() {
+        var ctx = document.getElementById('financialChart');
+        if(!ctx) return;
+        if(myChart) { myChart.destroy(); }
+
+        myChart = new Chart(ctx.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: ['જમા બચત', 'બેંક FD', 'આપેલ કરજ', 'ચોખ્ખી સિલક'],
+                datasets: [{
+                    label: 'નાણાકીય આંકડા (₹)',
+                    data: [150000, 400000, 50000, 300000],
+                    backgroundColor: ['#2e7d32', '#1e88e5', '#f9a825', '#ec407a'],
+                    borderWidth: 1,
+                    borderRadius: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    }
+
+    // ઓટો-ફેસ્ટિવલ થીમ હેન્ડલર
+    (function() {
+        var festivals = {
+            "08-15": { theme: "independence-day-theme", text: "🇮🇳 ૮૦મો સ્વતંત્રતા દિવસ", marquee: "🇮🇳 ☸️ !! ૮૦મા સ્વતંત્રતા દિવસની ખુબ ખુબ શુભકામનાઓ...... આંગનવીલા બચત મંડળ, પાલનપુર ☸️ 🇮🇳" },
+            "01-26": { theme: "independence-day-theme", text: "🇮🇳 પ્રજાસત્તાક દિન", marquee: "🇮🇳 ☸️ !! પ્રજાસત્તાક દિનની હાર્દિક શુભકામનાઓ...... આંગનવીલા બચત મંડળ, પાલનપુર ☸️ 🇮🇳" }
+        };
+        var today = new Date();
+        var currentDate = String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+        
+        if (currentDate === "08-15" || currentDate === "01-26") {
+            document.body.classList.add("independence-day-theme");
+            var marqueeEl = document.getElementById('dynamicMarqueeText');
+            if(marqueeEl) marqueeEl.innerText = festivals[currentDate].marquee;
+        }
+    })();
+    </script>
+    
+    <?!= include('Scripts'); ?>
+
+    <script>
+    // ૧. થીમ બદલવાનું ફંક્શન
+    function changeTheme(themeName) {
+        document.body.classList.remove('theme-1', 'theme-5', 'theme-9', 'theme-default');
+        if(themeName !== 'theme-default') {
+            document.body.classList.add(themeName);
+        }
+        localStorage.setItem('selectedTheme', themeName);
+    }
+
+    // ૨. ફોન્ટ સાઈઝ બદલવાનું ફંક્શન
+    let currentFontSize = parseFloat(localStorage.getItem('appFontSize')) || 16;
+    function changeFontSize(direction) {
+        currentFontSize += direction * 1.5;
+        if (currentFontSize < 12) currentFontSize = 12;
+        if (currentFontSize > 24) currentFontSize = 24;
+        document.documentElement.style.fontSize = currentFontSize + 'px';
+        localStorage.setItem('appFontSize', currentFontSize);
+    }
+
+    // ૩. પેજ લોડ થાય ત્યારે ડેટા ઓટો-ચેક
+    window.addEventListener('DOMContentLoaded', function() {
+        // થીમ લોડ
+        var savedTheme = localStorage.getItem('selectedTheme');
+        if(savedTheme) {
+            document.body.classList.add(savedTheme);
+            var ts = document.getElementById('themeSelector');
+            if(ts) ts.value = savedTheme;
+        }
+        // ફોન્ટ સાઇઝ લોડ
+        if (localStorage.getItem('appFontSize')) {
+            document.documentElement.style.fontSize = currentFontSize + 'px';
+        }
+        // સેવ થયેલો મોબાઈલ અને પિન તપાસો
+        var savedMobile = localStorage.getItem('savedMobile');
+        var savedPin = localStorage.getItem('savedPin');
+        if(savedMobile && savedPin) {
+            var bioBtn = document.getElementById('bioLoginBtn');
+            if(bioBtn) {
+                bioBtn.innerHTML = "⚡ " + savedMobile + " તરીકે લૉગિન કરો";
+            }
+        }
+    });
+
+    // ૪. લૉગિન સફળ થાય ત્યારે મોબાઈલ અને પિન સેવ કરવા માટેનું હેલ્પર
+    function saveLoginCredentials(mobile, pin) {
+        if(mobile && pin) {
+            localStorage.setItem('savedMobile', mobile);
+            localStorage.setItem('savedPin', pin);
+        }
+    }
+    </script>
+</body>
+</html>

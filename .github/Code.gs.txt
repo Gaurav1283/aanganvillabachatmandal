@@ -1,0 +1,1285 @@
+// ============================================================
+// ગ્લોબલ સેટિંગ્સ
+// ============================================================
+var EXTERNAL_SHEET_ID = "1cBWyAcU-4YhP4RvBmg46WOhenlTyKSTrR4qtTJvNh2g";
+var LOAN_SHEET_ID = "1FvVJU3PRXH_v9662cVJ-auIVo18mPpmF848RL1sQLr4";
+var DEFAULT_TENURE_MONTHS = 12;
+var MONTHLY_INTEREST_RATE = 0.01;
+
+// ============================================================
+// કેશિંગ વેરિએબલ્સ
+// ============================================================
+var _externalDataCache = null;
+var _externalDataCacheTime = 0;
+var _allMembersCache = null;
+var _allMembersCacheTime = 0;
+var CACHE_EXTERNAL_TTL = 60000;
+var CACHE_ALLMEMBERS_TTL = 30000;
+
+// ============================================================
+// બેઝ ફંક્શન્સ
+// ============================================================
+function doGet(e) {
+  return HtmlService.createTemplateFromFile('Index')
+    .evaluate()
+    .setTitle('આંગનવીલા બચત મંડળ')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover');
+}
+
+function include(filename) {
+  return HtmlService.createHtmlOutputFromFile(filename).getContent();
+}
+
+function getSheet(sheetName) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet) {
+    sheet = ss.insertSheet(sheetName);
+  }
+  return sheet;
+}
+
+function getExternalSheetData() {
+  var now = Date.now();
+  if (_externalDataCache && (now - _externalDataCacheTime) < CACHE_EXTERNAL_TTL) {
+    return _externalDataCache;
+  }
+  try {
+    var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+    var extSheet = extSs.getSheets()[0];
+    _externalDataCache = extSheet.getDataRange().getValues();
+    _externalDataCacheTime = now;
+    return _externalDataCache;
+  } catch (err) {
+    return [];
+  }
+}
+
+function calculateEMI(principal, months, monthlyRate) {
+  if (!principal || principal <= 0) return 0;
+  if (!months || months <= 0) months = DEFAULT_TENURE_MONTHS;
+  if (!monthlyRate || monthlyRate <= 0) monthlyRate = MONTHLY_INTEREST_RATE;
+  var r = monthlyRate;
+  var n = months;
+  var emi = principal * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1);
+  return Math.round(emi);
+}
+
+function verifyAndGetMembers(mobile, pin) {
+  var sheet = getSheet("Sheet1");
+  var data = sheet.getDataRange().getValues();
+  var matchedMembers = [];
+  var mobileStr = String(mobile).trim();
+  var pinStr = String(pin).trim();
+
+  for (var i = 1; i < data.length; i++) {
+    if (String(data[i][0]).trim() === mobileStr && String(data[i][1]).trim() === pinStr) {
+      matchedMembers.push(formatMemberRow(data[i]));
+    }
+  }
+
+  if (matchedMembers.length === 0) {
+    var extData = getExternalSheetData();
+    for (var j = 1; j < extData.length; j++) {
+      if (String(extData[j][0]).trim() === mobileStr && String(extData[j][1]).trim() === pinStr) {
+        matchedMembers.push(formatMemberRow(extData[j]));
+      }
+    }
+  }
+
+  if (matchedMembers.length === 0) return { success: false, message: "આ મોબાઈલ અને પિન મેળ ખાતું નથી." };
+  else if (matchedMembers.length === 1) return { success: true, multiple: false, member: matchedMembers[0] };
+  else return { success: true, multiple: true, members: matchedMembers };
+}
+
+function formatMemberRow(row, emiPayments) {
+  var loanAmt = Math.round(Number(row[5]) || 0);
+  var loanInst = Math.round(Number(row[6]) || 0);
+  var memberNo = String(row[13]).trim();
+  
+  var bldNumber = String(row[17] || '').trim();
+  var memName = String(row[15] || '').trim();
+
+  if (!emiPayments) {
+    try { emiPayments = getEMIPayments(memberNo); } catch (e) { emiPayments = null; }
+  }
+
+  var useFallback = (!emiPayments || emiPayments.length === 0);
+
+  if (useFallback) {
+    return {
+      mobile: String(row[0] || ''),
+      name: memName, 
+      yearlySavings: Math.round(Number(row[3]) || 0),
+      totalSavings: Math.round(Number(row[4]) || 0),
+      loanAmt: loanAmt,
+      loanInst: loanInst,
+      loanIntTotal: Math.round(Number(row[7]) || 0),
+      loanPri: Math.round(Number(row[8]) || 0),
+      paidLoan: Math.round(Number(row[9]) || 0),
+      totalRemLoan: Math.round(Number(row[10]) || loanAmt),
+      instPaid: Math.round(Number(row[11]) || 0),
+      instPending: Math.round(Number(row[12]) || 0),
+      memberNo: memberNo,
+      role: String(row[14] || 'member'),
+      address: String(row[16] || ''),
+      building: bldNumber,
+      nocRight: String(row[18] || ''),
+      printReportRight: String(row[19] || ''),
+      monthlyDepositRight: String(row[20] || ''),
+      bankRight: String(row[21] || ''),
+      checkNo: String(row[22] || ''),
+      checkDate: String(row[23] || '')
+    };
+  }
+
+  var principalRemaining = loanAmt;
+  var totalInterestPaid = 0;
+  var totalPrincipalPaid = 0;
+  var totalPaid = 0;
+
+  return {
+    mobile: String(row[0] || ''),
+    name: memName,
+    yearlySavings: Math.round(Number(row[3]) || 0),
+    totalSavings: Math.round(Number(row[4]) || 0),
+    loanAmt: loanAmt,
+    loanInst: loanInst,
+    loanIntTotal: totalInterestPaid,
+    loanPri: totalPrincipalPaid,
+    paidLoan: totalPaid,
+    totalRemLoan: Math.max(0, principalRemaining),
+    instPaid: emiPayments.length,
+    instPending: Math.max(0, Math.ceil(loanAmt / (loanInst || 1)) - emiPayments.length),
+    memberNo: memberNo,
+    role: String(row[14] || 'member'),
+    address: String(row[16] || ''),
+    building: bldNumber,
+    nocRight: String(row[18] || ''),
+    printReportRight: String(row[19] || ''),
+    monthlyDepositRight: String(row[20] || ''),
+    bankRight: String(row[21] || ''),
+    checkNo: String(row[22] || ''),
+    checkDate: String(row[23] || '')
+  };
+}
+
+function generateOrUpdatePin(mobile, memberNo, pin) {
+  var sheet = getSheet("Sheet1");
+  var data = sheet.getDataRange().getValues();
+  var found = false;
+  var mobileStr = String(mobile).trim();
+  var memberNoStr = String(memberNo).trim();
+  var pinStr = String(pin).trim();
+
+  for (var i = 1; i < data.length; i++) {
+    if (String(data[i][0]).trim() === mobileStr && String(data[i][13]).trim() === memberNoStr) {
+      sheet.getRange(i + 1, 2).setValue(pinStr);
+      found = true;
+      break;
+    }
+  }
+
+  if (!found) {
+    try {
+      var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+      var extSheet = extSs.getSheets()[0];
+      var extData = extSheet.getDataRange().getValues();
+      for (var j = 1; j < extData.length; j++) {
+        if (String(extData[j][0]).trim() === mobileStr && String(extData[j][13]).trim() === memberNoStr) {
+          extSheet.getRange(j + 1, 2).setValue(pinStr);
+          found = true;
+          break;
+        }
+      }
+    } catch (e) {}
+  }
+
+  if (found) return { success: true, message: "પિન સફળતાપૂર્વક અપડેટ થયો." };
+  else return { success: false, message: "આ મોબાઈલ અને સભાસદ નંબરની વિગત મળતી નથી." };
+}
+
+function getDashboardStatsFast() {
+  var totalMembers = 0;
+  try {
+    var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+    var jamaSheet = extSs.getSheetByName("જમા બચત વર્ષ:૨૦૨૬-૨૭");
+    if (jamaSheet) {
+      var val = jamaSheet.getRange("A66").getValue();
+      totalMembers = parseInt(val) || 0;
+    }
+  } catch (e) {
+    totalMembers = 0;
+  }
+
+  var totalFunds = 0;
+  try {
+    var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+    var jamaSheet = extSs.getSheetByName("જમા બચત વર્ષ:૨૦૨૬-૨૭");
+    if (jamaSheet) {
+      totalFunds = Math.round(parseFloat(String(jamaSheet.getRange("S1").getValue()).replace(/,/g, '')) || 0);
+    }
+  } catch (err) {}
+
+  var totalLoansGiven = 0;
+  try {
+    var loanSs = SpreadsheetApp.openById(LOAN_SHEET_ID);
+    var loanSheet = loanSs.getSheetByName("Sheet1") || loanSs.getSheets()[0];
+    var loanVal = loanSheet.getRange("F52").getValue();
+    totalLoansGiven = Math.round(parseFloat(String(loanVal).replace(/,/g, '')) || 0);
+  } catch (e) {
+    var sheet1 = getSheet("Sheet1");
+    var fallbackVal = sheet1.getRange("F52").getValue();
+    totalLoansGiven = Math.round(parseFloat(String(fallbackVal).replace(/,/g, '')) || 0);
+  }
+
+  var bankFD = 400000;
+  var netAvailableBalance = totalFunds - totalLoansGiven - bankFD;
+
+  var gTotal = 0, gBank = 0;
+  try {
+    var extSs2 = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+    var jSheet = extSs2.getSheetByName("જમા બચત વર્ષ:૨૦૨૬-૨૭");
+    if (jSheet) {
+      gTotal = Math.round(Number(jSheet.getRange("O3").getValue()) || 0);
+      gBank = Math.round(Number(jSheet.getRange("Q3").getValue()) || 0);
+    }
+  } catch (e) {}
+
+  return {
+    success: true,
+    totalMembers: totalMembers,
+    activeMembers: totalMembers,
+    totalFunds: totalFunds,
+    bankFD: bankFD,
+    totalLoansGiven: totalLoansGiven,
+    openingBalance: netAvailableBalance,
+    financialYear: "2026-27",
+    gTotal: gTotal,
+    gBank: gBank
+  };
+}
+
+function getDashboardStats() {
+  var res = getDashboardStatsFast();
+  return {
+    success: true,
+    totalMembers: res.totalMembers,
+    activeMembers: res.activeMembers,
+    totalFunds: res.totalFunds,
+    bankFD: res.bankFD,
+    totalLoansGiven: res.totalLoansGiven,
+    openingBalance: res.openingBalance,
+    financialYear: res.financialYear
+  };
+}
+
+function getLiveBalances() {
+  try {
+    var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+    var jSheet = extSs.getSheetByName("જમા બચત વર્ષ:૨૦૨૬-૨૭");
+    return {
+      success: true,
+      gTotal: Math.round(Number(jSheet.getRange("O3").getValue()) || 0),
+      gBank: Math.round(Number(jSheet.getRange("Q3").getValue()) || 0)
+    };
+  } catch (e) {
+    return { success: false };
+  }
+}
+
+function getAllEMIPaymentsMap() {
+  var map = {};
+  try {
+    var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+    var sheet = extSs.getSheetByName("EMI Payments");
+    if (!sheet) return map;
+    var data = sheet.getDataRange().getValues();
+    for (var i = 1; i < data.length; i++) {
+      var mNo = String(data[i][0]).trim();
+      if (!map[mNo]) map[mNo] = [];
+      map[mNo].push({ month: String(data[i][1]).trim(), amount: Math.round(Number(data[i][2]) || 0) });
+    }
+  } catch (e) {}
+  return map;
+}
+
+function getBulkExternalMonthlyDataMap() {
+  var map = {};
+  try {
+    var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+    var sheet = extSs.getSheetByName("જમા બચત વર્ષ:૨૦૨૬-૨૭");
+    if (!sheet) return map;
+    
+    var data = sheet.getDataRange().getValues();
+    if (data.length < 2) return map;
+    
+    var headers = data[1];
+    var months = [];
+    for (var j = 2; j < headers.length; j++) {
+      months.push(String(headers[j]).trim());
+    }
+    
+    for (var i = 2; i < data.length; i++) {
+      var mNo = String(data[i][0] || "").trim();
+      
+      if (mNo !== "") {
+        var values = [];
+        for (var j = 2; j < headers.length; j++) {
+          values.push(Math.round(Number(data[i][j]) || 0));
+        }
+        var mData = {};
+        for (var k = 0; k < months.length; k++) {
+          mData[months[k]] = values[k];
+        }
+        map[mNo] = mData;
+        map[parseInt(mNo, 10)] = mData; 
+      }
+    }
+  } catch (e) {}
+  return map;
+}
+
+function getAllMembers() {
+  var now = Date.now();
+  if (_allMembersCache && (now - _allMembersCacheTime) < CACHE_ALLMEMBERS_TTL) {
+    return _allMembersCache;
+  }
+
+  var sheet = getSheet("Sheet1");
+  var data = sheet.getDataRange().getValues();
+  var list = [];
+  var addedMembers = {};
+  
+  var allEmiMap = getAllEMIPaymentsMap(); 
+
+  for (var i = 1; i < data.length; i++) {
+    var memNo = String(data[i][13]).trim();
+    var memNoInt = parseInt(memNo, 10);
+    
+    if (memNo !== "" && !isNaN(memNoInt) && memNoInt > 0) {
+      try {
+        var emi = allEmiMap[memNo] || []; 
+        list.push(formatMemberRow(data[i], emi));
+      } catch (e) {
+        list.push(formatMemberRow(data[i], null));
+      }
+      addedMembers[memNo] = true;
+    }
+  }
+
+  var extData = getExternalSheetData();
+  for (var j = 1; j < extData.length; j++) {
+    var extMemNo = String(extData[j][13]).trim();
+    var extMemNoInt = parseInt(extMemNo, 10);
+    
+    if (extMemNo !== "" && !addedMembers[extMemNo] && !isNaN(extMemNoInt) && extMemNoInt > 0) {
+      try {
+        var emi = allEmiMap[extMemNo] || []; 
+        list.push(formatMemberRow(extData[j], emi));
+      } catch (e) {
+        list.push(formatMemberRow(extData[j], null));
+      }
+      addedMembers[extMemNo] = true;
+    }
+  }
+
+  var result = { success: true, data: list };
+  _allMembersCache = result;
+  _allMembersCacheTime = now;
+  return result;
+}
+
+function clearAllMembersCache() {
+  _allMembersCache = null;
+  _allMembersCacheTime = 0;
+}
+
+function preloadMemberList() {
+  return getAllMembers();
+}
+
+function getMemberListReport() { return getAllMembers(); }
+function getReportData() { return getAllMembers(); }
+function getAllMembersWithRights() { return getAllMembers(); }
+function getAllMembersWithPermissions() { return getAllMembers(); }
+
+function batchUpdatePermissions(permissionsList) {
+  var sheet = getSheet("Sheet1");
+  var data = sheet.getDataRange().getValues();
+  permissionsList.forEach(function(p) {
+    for (var i = 1; i < data.length; i++) {
+      if (String(data[i][13]).trim() === String(p.memberNo).trim()) {
+        sheet.getRange(i + 1, 19).setValue(p.noc);
+        sheet.getRange(i + 1, 20).setValue(p.prnt);
+        sheet.getRange(i + 1, 21).setValue(p.mDep);
+        sheet.getRange(i + 1, 22).setValue(p.bnk);
+        break;
+      }
+    }
+  });
+  clearAllMembersCache();
+  return { success: true, message: "બધી પરમિશન સેવ થઈ ગઈ છે ✅" };
+}
+
+function submitLoanApplication(data) {
+  var sheet = getSheet("LoanApplications");
+  sheet.appendRow([
+    data.appliedDate || new Date().toISOString(),
+    data.memberNo, data.name, data.mobile, data.address, data.building,
+    data.amount, data.tenure, data.purpose, data.note, 'Pending',
+    data.g1Name || '', data.g1MemberNo || '', data.g1Mobile || '', data.g1Address || '', data.g1Building || '',
+    data.g2Name || '', data.g2MemberNo || '', data.g2Mobile || '', data.g2Address || '', data.g2Building || '',
+    data.checkNo || '', data.checkDate || ''
+  ]);
+  clearAllMembersCache();
+  return { success: true, message: "તમારી કરજ અરજી સફળતાપૂર્વક સબમિટ થઈ ગઈ છે." };
+}
+
+function adminGetMember(input) {
+  var allRes = getAllMembers();
+  if (allRes.success && allRes.data) {
+    var search = String(input).trim();
+    for (var i = 0; i < allRes.data.length; i++) {
+      if (String(allRes.data[i].memberNo).trim() === search || String(allRes.data[i].mobile).trim() === search) {
+        allRes.data[i].success = true;
+        return allRes.data[i];
+      }
+    }
+  }
+  return { success: false, message: "કોઈ સભાસદ મળ્યો નહીં." };
+}
+
+function adminResetPin(memberNo, newPin) {
+  var res = generateOrUpdatePin("", memberNo, newPin);
+  clearAllMembersCache();
+  return res;
+}
+
+function adminAddMember(memberData) {
+  var sheet = getSheet("Sheet1");
+  var newRow = [];
+  for (var i = 0; i < 35; i++) { newRow.push(""); }
+  newRow[0] = String(memberData.mobile).trim();
+  newRow[1] = "1234";
+  newRow[2] = String(memberData.name).trim();
+  newRow[13] = String(memberData.memberNo).trim();
+  newRow[14] = "member";
+  if (memberData.tenure) newRow[24] = memberData.tenure;
+  sheet.appendRow(newRow);
+  clearAllMembersCache();
+  return { success: true, message: "✅ નવો સભ્ય સફળતાપૂર્વક ઉમેરાયો. લોગિન માટે ડિફોલ્ટ પિન: 1234 છે." };
+}
+
+function getExternalMonthHeaders() {
+  try {
+    var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+    var sheet = extSs.getSheetByName("જમા બચત વર્ષ:૨૦૨૬-૨૭");
+    if (!sheet) return [];
+    var headers = sheet.getRange(2, 1, 1, sheet.getLastColumn()).getValues()[0];
+    var monthHeaders = [];
+    for (var i = 2; i < headers.length; i++) {
+      var h = String(headers[i]).trim();
+      if (h !== "") monthHeaders.push(h);
+    }
+    return monthHeaders;
+  } catch (e) {
+    return [];
+  }
+}
+
+function getEMIPayments(memberNo) {
+  try {
+    var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+    var sheet = extSs.getSheetByName("EMI Payments");
+    if (!sheet) {
+      sheet = extSs.insertSheet("EMI Payments");
+      sheet.appendRow(['memberNo', 'month', 'amount', 'timestamp']);
+    }
+    var data = sheet.getDataRange().getValues();
+    var result = [];
+    for (var i = 1; i < data.length; i++) {
+      if (String(data[i][0]).trim() === String(memberNo).trim()) {
+        result.push({ month: String(data[i][1]).trim(), amount: Math.round(Number(data[i][2]) || 0) });
+      }
+    }
+    return result;
+  } catch (e) {
+    return [];
+  }
+}
+
+function addEMIPayment(memberNo, month, amount) {
+  try {
+    var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+    var sheet = extSs.getSheetByName("EMI Payments");
+    if (!sheet) {
+      sheet = extSs.insertSheet("EMI Payments");
+      sheet.appendRow(['memberNo', 'month', 'amount', 'timestamp']);
+    }
+    sheet.appendRow([memberNo, month, Math.round(amount), new Date().toISOString()]);
+    clearAllMembersCache();
+  } catch (e) {}
+}
+
+function clearEMIPayment(memberNo, month) {
+  try {
+    var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+    var sheet = extSs.getSheetByName("EMI Payments");
+    if (!sheet) return;
+    var data = sheet.getDataRange().getValues();
+    for (var i = data.length - 1; i >= 1; i--) {
+      if (String(data[i][0]).trim() === String(memberNo).trim() && String(data[i][1]).trim() === String(month).trim()) {
+        sheet.deleteRow(i + 1);
+        clearAllMembersCache();
+        return;
+      }
+    }
+  } catch (e) {}
+}
+
+function getExternalMemberMonthlyData(memberNo) {
+  try {
+    var searchNo = String(memberNo).trim();
+
+    var localMobile = "-";
+    var localSavings = 0;
+    var localLoanAmt = 0;
+    var localLoanInst = 0;
+    var localLoanIntTotal = 0;
+    var localLoanPri = 0;
+    var localPaidLoan = 0;
+    var localTotalRemLoan = 0;
+    var localInstPaid = 0;
+    var localInstPending = 0;
+    
+    try {
+      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var localSheet = ss.getSheetByName("Sheet1"); 
+      if (localSheet) {
+        var localData = localSheet.getDataRange().getValues();
+        for (var k = 1; k < localData.length; k++) {
+          if (String(localData[k][13]).trim() === searchNo) {
+            localMobile = String(localData[k][0] || '-').trim();
+            localSavings = Math.round(Number(localData[k][4]) || 0);
+            localLoanAmt = Math.round(Number(localData[k][5]) || 0);
+            localLoanInst = Math.round(Number(localData[k][6]) || 0);
+            localLoanIntTotal = Math.round(Number(localData[k][7]) || 0);
+            localLoanPri = Math.round(Number(localData[k][8]) || 0);
+            localPaidLoan = Math.round(Number(localData[k][9]) || 0);
+            localTotalRemLoan = Math.round(Number(localData[k][10]) || 0);
+            localInstPaid = Math.round(Number(localData[k][11]) || 0);
+            localInstPending = Math.round(Number(localData[k][12]) || 0);
+            break;
+          }
+        }
+      }
+    } catch (err) {}
+
+    var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+    var sheet = extSs.getSheetByName("જમા બચત વર્ષ:૨૦૨૬-૨૭");
+    if (!sheet) return { success: false, message: "બાહ્ય શીટ મળી નથી." };
+    
+    var globalTotal = Math.round(Number(sheet.getRange("O3").getValue()) || 0);
+    var globalBankBal = Math.round(Number(sheet.getRange("Q3").getValue()) || 0);
+    var autoEmi = 0;
+    var loanSheet = extSs.getSheetByName("Loan Details-2026 to start");
+    if (loanSheet) {
+      autoEmi = Math.round(Number(loanSheet.getRange("J4").getValue()) || 0);
+    }
+
+    var data = sheet.getDataRange().getValues();
+    var targetRow = -1;
+    for (var i = 0; i < data.length; i++) {
+      if (String(data[i][0]).trim() === searchNo) { 
+        targetRow = i; 
+        break; 
+      }
+    }
+    
+    if (targetRow === -1) return { success: false, message: "સભાસદ નંબર મળ્યો નથી." };
+
+    var headers = data[1];
+    var rowData = data[targetRow];
+    var months = [];
+    var values = [];
+    for (var j = 2; j < headers.length; j++) {
+      var hName = String(headers[j]).trim();
+      if (hName !== "") {
+        months.push(hName);
+        var val = rowData[j];
+        values.push(Math.round(Number(val) || 0));
+      }
+    }
+
+    var memberObj = {
+      name: String(rowData[1] || '').trim() || 'સભ્ય',
+      building: String(rowData[15] || '').trim(),
+      mobile: localMobile,
+      totalSavings: localSavings,
+      memberNo: memberNo,
+      loanAmt: localLoanAmt,
+      loanInst: localLoanInst,
+      loanIntTotal: localLoanIntTotal,
+      loanPri: localLoanPri,
+      paidLoan: localPaidLoan,
+      totalRemLoan: localTotalRemLoan,
+      instPaid: localInstPaid,
+      instPending: localInstPending
+    };
+
+    var emiPayments = getEMIPayments(memberNo);
+
+    return {
+      success: true,
+      member: memberObj,
+      months: months,
+      values: values,
+      globalTotal: globalTotal,
+      globalBankBal: globalBankBal,
+      autoEmi: autoEmi,
+      emiPayments: emiPayments
+    };
+  } catch (e) {
+    return { success: false, message: "બાહ્ય શીટ એક્સેસ ભૂલ: " + e.message };
+  }
+}
+
+function updateExternalInstallmentWithEMI(memberNumber, monthName, amount, emi) {
+  var msg = "";
+  var searchNo = String(memberNumber).trim();
+
+  if (amount) {
+    try {
+      var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+      var sheet = extSs.getSheetByName("જમા બચત વર્ષ:૨૦૨૬-૨૭");
+      if (sheet) {
+        var data = sheet.getDataRange().getValues();
+        var targetRow = -1;
+        var targetCol = -1;
+        
+        for (var i = 0; i < data.length; i++) {
+          var rowMemNo = String(data[i][0] || "").trim();
+          if (rowMemNo === searchNo) { 
+            targetRow = i + 1;
+            break; 
+          }
+        }
+        
+        if (targetRow !== -1) {
+          var headerRow = data[1];
+          for (var j = 0; j < headerRow.length; j++) {
+            if (String(headerRow[j]).trim() === String(monthName).trim()) { 
+              targetCol = j + 1; 
+              break; 
+            }
+          }
+          if (targetCol !== -1) {
+            sheet.getRange(targetRow, targetCol).setValue(Math.round(Number(amount) || 0));
+            msg += " બચત જમા થઈ. ";
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  if (emi) {
+    try {
+      var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+      var loanSheet = extSs.getSheetByName("Loan Details-2026 to start");
+      if (loanSheet) {
+        var loanData = loanSheet.getDataRange().getValues();
+        var targetRow = -1;
+        for (var i = 0; i < loanData.length; i++) {
+          if (String(loanData[i][1]).trim() === searchNo || String(loanData[i][0]).trim() === searchNo) {
+            targetRow = i + 1;
+            break;
+          }
+        }
+        if (targetRow !== -1) {
+          var curK = Number(loanSheet.getRange(targetRow, 11).getValue()) || 0;
+          loanSheet.getRange(targetRow, 11).setValue(curK + Math.round(Number(emi)));
+          msg += " Loan Details શીટના કોલમ K માં EMI જમા થઈ.";
+        }
+      }
+      
+      var sheet1 = getSheet("Sheet1");
+      var data1 = sheet1.getDataRange().getValues();
+      for (var k = 1; k < data1.length; k++) {
+        if (String(data1[k][13]).trim() === searchNo) {
+          var currentPaid = Number(data1[k][9]) || 0;
+          var currentCount = Number(data1[k][11]) || 0;
+          var curPri = Number(data1[k][8]) || 0;
+          var emiRounded = Math.round(Number(emi));
+          sheet1.getRange(k + 1, 10).setValue(currentPaid + emiRounded);
+          sheet1.getRange(k + 1, 12).setValue(currentCount + 1);
+          sheet1.getRange(k + 1, 9).setValue(curPri + emiRounded); 
+          break;
+        }
+      }
+
+      addEMIPayment(memberNumber, monthName, emi);
+      clearAllMembersCache();
+    } catch (e) {}
+  }
+  return { success: true, message: "✅ " + msg };
+}
+
+function clearExternalInstallment(memberNumber, monthName) {
+  var msg = "";
+  var searchNo = String(memberNumber).trim();
+  try {
+    var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+    var sheet = extSs.getSheetByName("જમા બચત વર્ષ:૨૦૨૬-૨૭");
+    if (sheet) {
+      var data = sheet.getDataRange().getValues();
+      var targetRow = -1;
+      var targetCol = -1;
+      for (var i = 0; i < data.length; i++) {
+        var rowMemNo = String(data[i][0] || "").trim();
+        if (rowMemNo === searchNo) { 
+          targetRow = i + 1; 
+          break; 
+        }
+      }
+      if (targetRow !== -1) {
+        var headerRow = data[1];
+        for (var j = 0; j < headerRow.length; j++) {
+          if (String(headerRow[j]).trim() === String(monthName).trim()) { targetCol = j + 1; break; }
+        }
+        if (targetCol !== -1) {
+          sheet.getRange(targetRow, targetCol).setValue(0);
+          msg += " બચત રદ થઈ. ";
+        }
+      }
+    }
+
+    var loanSheet = extSs.getSheetByName("Loan Details-2026 to start");
+    if (loanSheet) {
+      var loanData = loanSheet.getDataRange().getValues();
+      for (var i = 0; i < loanData.length; i++) {
+        if (String(loanData[i][1]).trim() === searchNo || String(loanData[i][0]).trim() === searchNo) {
+          loanSheet.getRange(i + 1, 11).setValue(0);
+          break;
+        }
+      }
+    }
+
+    var sheet1 = getSheet("Sheet1");
+    var data1 = sheet1.getDataRange().getValues();
+    for (var k = 1; k < data1.length; k++) {
+      if (String(data1[k][13]).trim() === searchNo) {
+        sheet1.getRange(k + 1, 10).setValue(0);
+        sheet1.getRange(k + 1, 12).setValue(0);
+        sheet1.getRange(k + 1, 9).setValue(0);
+        sheet1.getRange(k + 1, 8).setValue(0);
+        break;
+      }
+    }
+
+    clearEMIPayment(memberNumber, monthName);
+    clearAllMembersCache();
+    msg += " EMI એન્ટ્રી સંપૂર્ણ ડિલીટ થઈ.";
+
+  } catch (e) {
+    return { success: false, message: "બાહ્ય શીટ એક્સેસ ભૂલ: " + e.message };
+  }
+
+  return { success: true, message: "✅ " + monthName + " માટે " + msg };
+}
+
+function getLoanBorrowersList() {
+  var sheet1 = getSheet("Sheet1");
+  var data = sheet1.getDataRange().getValues();
+  var result = [];
+  var chkNo = "", chkDate = "";
+  try {
+    var extSs = SpreadsheetApp.openById(EXTERNAL_SHEET_ID);
+    var loanSheet = extSs.getSheetByName("Loan Details-2026 to start");
+    if (loanSheet) {
+      chkNo = String(loanSheet.getRange("J11").getValue());
+      chkDate = String(loanSheet.getRange("J12").getValue());
+    }
+  } catch (e) {}
+
+  var w1Name = "", w2Name = "";
+  var w1Res = getMemberDetails("17"); if (w1Res.success) w1Name = w1Res.member.name;
+  var w2Res = getMemberDetails("55"); if (w2Res.success) w2Name = w2Res.member.name;
+
+  for (var i = 1; i < data.length; i++) {
+    var row = data[i];
+    var memberNo = String(row[13]).trim();
+    var memNoInt = parseInt(memberNo, 10);
+    
+    if (memberNo === "" || isNaN(memNoInt) || memNoInt <= 0) continue;
+    
+    var loanAmt = Math.round(Number(row[5]) || 0);
+    if (loanAmt === 0) continue;
+
+    var checkDateRaw = String(row[23] || '');
+    var formattedDate = checkDateRaw;
+    if (checkDateRaw) {
+      var dateObj = new Date(checkDateRaw);
+      if (!isNaN(dateObj)) {
+        var dd = String(dateObj.getDate()).padStart(2, '0');
+        var mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+        var yyyy = dateObj.getFullYear();
+        formattedDate = dd + '/' + mm + '/' + yyyy;
+      }
+    }
+
+    result.push({
+      memberNo: memberNo,
+      name: row[2] || '',
+      col6: row[6] || 0,
+      loanAmt: loanAmt,
+      totalRemLoan: Math.round(Number(row[10]) || 0),
+      checkNo: chkNo || String(row[22] || ''),
+      checkDate: formattedDate,
+      g1Name: w1Name,
+      g2Name: w2Name
+    });
+  }
+  return { success: true, data: result };
+}
+
+function getSummaryReport() {
+  var membersRes = getAllMembers();
+  if (!membersRes.success) return { success: false, message: "ડેટા મળ્યો નથી." };
+  var totalSavings = 0, totalLoans = 0, totalPaid = 0, totalInterest = 0, totalPrincipalPaid = 0, totalOutstanding = 0;
+  membersRes.data.forEach(function(m) {
+    totalSavings += Math.round(Number(m.totalSavings) || 0);
+    totalLoans += Math.round(Number(m.loanAmt) || 0);
+    totalPaid += Math.round(Number(m.paidLoan) || 0);
+    totalInterest += Math.round(Number(m.loanIntTotal) || 0);
+    totalPrincipalPaid += Math.round(Number(m.loanPri) || 0);
+    totalOutstanding += Math.round(Number(m.totalRemLoan) || 0);
+  });
+  var ds = getDashboardStats();
+  var liveBal = getLiveBalances();
+  return {
+    success: true,
+    data: {
+      financialYear: ds.financialYear,
+      totalMembers: ds.totalMembers,
+      totalSavings: totalSavings,
+      totalLoans: ds.totalLoansGiven,
+      totalPaid: totalPaid,
+      totalInterest: totalInterest,
+      totalPrincipalPaid: totalPrincipalPaid,
+      totalOutstanding: totalOutstanding,
+      bankFD: ds.bankFD,
+      totalFunds: ds.totalFunds,
+      netBalance: ds.openingBalance,
+      bankBalance: liveBal.gBank || 0
+    }
+  };
+}
+
+function getIndividualSavingsRegister() {
+  var membersRes = getAllMembers();
+  if (!membersRes.success) return { success: false, message: "ડેટા મળ્યો નથી." };
+  
+  var months = getExternalMonthHeaders();
+  if (!months || months.length === 0) {
+    months = ["એપ્રિલ-26", "મે-26", "જૂન-26", "જુલાઈ-26", "ઓગસ્ટ-26", "સપ્ટે-26", "ઓક્ટો-26", "નવે-26", "ડિસે-26", "જાન્યુ-27", "ફેબ્રુ-27", "માર્ચ-27"];
+  }
+  
+  var monthlyDataBulkMap = getBulkExternalMonthlyDataMap();
+  data = [];
+  
+  var liveBal = getLiveBalances();
+  var bankPassbookBal = liveBal.gBank || 8000;
+
+  var sheet1Data = [];
+  try {
+    var sheet = getSheet("Sheet1");
+    sheet1Data = sheet.getDataRange().getValues();
+  } catch(e) {}
+
+  var extData = getExternalSheetData();
+
+  membersRes.data.forEach(function(m) {
+    var bld = m.building || '';
+    var mob = m.mobile || '';
+    
+    for(var k = 1; k < sheet1Data.length; k++) {
+      if(String(sheet1Data[k][13]).trim() === String(m.memberNo).trim()) {
+        if(!bld) bld = String(sheet1Data[k][17] || '').trim();
+        if(!mob) mob = String(sheet1Data[k][0] || '').trim();
+        break;
+      }
+    }
+    
+    if(!bld || !mob) {
+      for(var x = 2; x < extData.length; x++) {
+        if(String(extData[x][13]).trim() === String(m.memberNo).trim()) {
+          if(!bld) bld = String(extData[x][17] || '').trim();
+          if(!mob) mob = String(extData[x][0] || '').trim();
+          break;
+        }
+      }
+    }
+
+    var row = { 
+      memberNo: m.memberNo, 
+      name: m.name, 
+      building: bld, 
+      mobile: mob, 
+      monthlyData: [], 
+      totalSavings: m.totalSavings || 0,
+      bankBalance: bankPassbookBal,
+      loanAmt: m.loanAmt || 0,
+      loanInst: m.loanInst || 0,
+      loanIntTotal: m.loanIntTotal || 0,
+      loanPri: m.loanPri || 0,
+      paidLoan: m.paidLoan || 0,
+      totalRemLoan: m.totalRemLoan || 0
+    };
+    
+    var mData = monthlyDataBulkMap[m.memberNo] || {};
+    months.forEach(function(month) {
+      var amt = Math.round(mData[month] || 0);
+      row.monthlyData.push(amt);
+    });
+    
+    data.push(row);
+  });
+  
+  return { success: true, data: data, months: months };
+}
+
+function getAllAccountsDetails() {
+  var membersRes = getAllMembers();
+  if (!membersRes.success) return { success: false, message: "No members" };
+  var members = membersRes.data;
+  
+  var months = getExternalMonthHeaders();
+  if (!months || months.length === 0) {
+    var now = new Date();
+    var mNames = ["જાન્યુ", "ફેબ્રુ", "માર્ચ", "એપ્રિલ", "મે", "જૂન", "જુલાઈ", "ઓગસ્ટ", "સપ્ટે", "ઓક્ટો", "નવે", "ડિસે"];
+    var cm = mNames[now.getMonth()];
+    var lm = mNames[(now.getMonth() - 1 + 12) % 12];
+    var yr = now.getFullYear().toString().slice(-2);
+    var lyr = (now.getFullYear() - 1).toString().slice(-2);
+    months = [lm + "-" + lyr, cm + "-" + yr];
+  }
+  
+  var monthlyDataBulkMap = getBulkExternalMonthlyDataMap();
+  var allData = [];
+  
+  members.forEach(function(m) {
+    var row = {
+      memberNo: m.memberNo, name: m.name, building: m.building || '', mobile: m.mobile || '', monthlyData: [],
+      emi: m.loanInst || 0, interest: m.loanIntTotal || 0, principal: m.loanPri || 0, totalSavings: Math.round(Number(m.totalSavings) || 0)
+    };
+    
+    var mData = monthlyDataBulkMap[m.memberNo] || {};
+    months.forEach(function(month, idx) {
+      var amt = Math.round(mData[month] || 0);
+      row.monthlyData.push(amt);
+    });
+    
+    allData.push(row);
+  });
+  
+  return { success: true, data: allData, months: months };
+}
+
+function getMessages() {
+  try {
+    var sheet = getSheet("Messages");
+    if (sheet.getLastRow() <= 1) return { success: true, data: [] };
+    var data = sheet.getDataRange().getValues();
+    if (data[0] && data[0].length < 6) {
+      var headers = data[0];
+      if (!headers.includes('read')) { headers.push('read'); }
+      if (!headers.includes('replyTo')) { headers.push('replyTo'); }
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    }
+    var result = [];
+    for (var i = 1; i < data.length; i++) {
+      var row = data[i];
+      result.push({
+        timestamp: row[0] || '',
+        memberNo: String(row[1] || ''),
+        memberName: String(row[2] || ''),
+        message: String(row[3] || ''),
+        read: (row[4] && row[4].toString().toUpperCase() === 'TRUE') ? true : false,
+        replyTo: String(row[5] || '')
+      });
+    }
+    return { success: true, data: result };
+  } catch (e) {
+    return { success: true, data: [] };
+  }
+}
+
+function sendMessage(memberNo, memberName, message, replyTo) {
+  try {
+    var sheet = getSheet("Messages");
+    if (sheet.getLastRow() === 0) sheet.appendRow(['timestamp', 'fromMemberNo', 'fromName', 'message', 'read', 'replyTo']);
+    var reply = replyTo || '';
+    sheet.appendRow([new Date().toISOString(), String(memberNo).trim(), String(memberName).trim(), String(message).trim(), false, reply]);
+    return { success: true, message: "✅ સંદેશ મોકલાયો." };
+  } catch (e) {
+    return { success: false, message: "❌ ભૂલ." };
+  }
+}
+
+function sendMessageToAll(memberName, message) {
+  return sendMessage('ALL', memberName, message);
+}
+
+function markMessageAsRead(timestamp) {
+  try {
+    var sheet = getSheet("Messages");
+    var data = sheet.getDataRange().getValues();
+    for (var i = 1; i < data.length; i++) {
+      if (String(data[i][0]).trim() === String(timestamp).trim()) {
+        sheet.getRange(i + 1, 5).setValue(true);
+        return true;
+      }
+    }
+    return false;
+  } catch (e) {
+    return false;
+  }
+}
+
+function markAllMessagesAsRead() {
+  try {
+    var sheet = getSheet("Messages");
+    var data = sheet.getDataRange().getValues();
+    for (var i = 1; i < data.length; i++) {
+      sheet.getRange(i + 1, 5).setValue(true);
+    }
+    return { success: true, message: "બધા સંદેશા વાંચ્યા તરીકે ચિહ્નિત થયા." };
+  } catch (e) {
+    return { success: false, message: "ભૂલ." };
+  }
+}
+
+function deleteMessage(timestamp) {
+  try {
+    var sheet = getSheet("Messages");
+    var data = sheet.getDataRange().getValues();
+    for (var i = 1; i < data.length; i++) {
+      if (String(data[i][0]).trim() === String(timestamp).trim()) {
+        sheet.deleteRow(i + 1);
+        return { success: true, message: "સંદેશ કાઢી નાખ્યો." };
+      }
+    }
+    return { success: false, message: "સંદેશ મળ્યો નથી." };
+  } catch (e) {
+    return { success: false, message: "ભૂલ." };
+  }
+}
+
+function deleteMessages(timestamps) {
+  try {
+    var sheet = getSheet("Messages");
+    var data = sheet.getDataRange().getValues();
+    var toDelete = timestamps.map(String);
+    for (var i = data.length - 1; i >= 1; i--) {
+      if (toDelete.includes(String(data[i][0]).trim())) {
+        sheet.deleteRow(i + 1);
+      }
+    }
+    return { success: true, message: "પસંદ કરેલ સંદેશા કાઢી નાખ્યા." };
+  } catch (e) {
+    return { success: false, message: "ભૂલ." };
+  }
+}
+
+function getBankTransactions() {
+  try {
+    var sheet = getSheet("BankTransactions");
+    if (sheet.getLastRow() <= 1) return { success: true, data: [] };
+    var data = sheet.getDataRange().getValues();
+    var result = [];
+    for (var i = 1; i < data.length; i++) {
+      result.push([
+        data[i][0] || '', data[i][1] || '',
+        Math.round(Number(data[i][2]) || 0),
+        Math.round(Number(data[i][3]) || 0),
+        Math.round(Number(data[i][4]) || 0),
+        Number(data[i][5]) || 0,
+        Math.round(Number(data[i][6]) || 0)
+      ]);
+    }
+    return { success: true, data: result };
+  } catch (e) {
+    return { success: true, data: [] };
+  }
+}
+
+function getBankInterestData() { return getBankTransactions(); }
+
+function addBankTransaction(date, desc, dep, wtd, rate) {
+  try {
+    var sheet = getSheet("BankTransactions");
+    if (sheet.getLastRow() === 0) sheet.appendRow(['Date', 'Description', 'Deposit', 'Withdraw', 'Balance', 'InterestRate', 'MonthlyInterest']);
+    var data = sheet.getDataRange().getValues();
+    var lastBal = 0;
+    if (data.length > 1) lastBal = Number(data[data.length - 1][4]) || 0;
+    var newBal = lastBal + dep - wtd;
+    var mInt = (newBal * (rate / 100)) / 12;
+    sheet.appendRow([date, desc, Math.round(dep), Math.round(wtd), Math.round(newBal), rate, Math.round(mInt)]);
+    return { success: true, message: "✅ વ્યવહાર ઉમેરાયો." };
+  } catch (e) {
+    return { success: false, message: "❌ ભૂલ: " + e.message };
+  }
+}
+
+function getBankSummary() {
+  try {
+    var sheet = getSheet("BankTransactions");
+    if (sheet.getLastRow() <= 1) return { success: true, totalDeposits: 0, totalWithdrawals: 0, totalInterest: 0, currentBalance: 0 };
+    var data = sheet.getDataRange().getValues();
+    var tDep = 0, tWtd = 0, tInt = 0, cBal = 0;
+    for (var i = 1; i < data.length; i++) {
+      tDep += Number(data[i][2]) || 0;
+      tWtd += Number(data[i][3]) || 0;
+      tInt += Number(data[i][6]) || 0;
+      cBal = Number(data[i][4]) || 0;
+    }
+    return { success: true, totalDeposits: Math.round(tDep), totalWithdrawals: Math.round(tWtd), totalInterest: Math.round(tInt), currentBalance: Math.round(cBal) };
+  } catch (e) {
+    return { success: true, totalDeposits: 0, totalWithdrawals: 0, totalInterest: 0, currentBalance: 0 };
+  }
+}
+
+function getLocalMemberData(memberNo) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName("Sheet-1"); 
+    var data = sheet.getDataRange().getValues();
+    
+    for (var i = 0; i < data.length; i++) {
+      if (String(data[i][0]).trim() == String(memberNo).trim()) {
+        return {
+          mobile: String(data[i][0] || ''), 
+          totalSavings: Math.round(Number(data[i][4]) || 0) 
+        };
+      }
+    }
+  } catch(e) { return { mobile: "-", totalSavings: 0 }; }
+  return { mobile: "-", totalSavings: 0 };
+}
+
+function adminApproveLoan(index, status) {
+  var sheet = getSheet("LoanApplications");
+  sheet.getRange(index + 2, 11).setValue(status);
+  return { success: true, message: "લોન સ્ટેટસ અપડેટ થયું." };
+}
+
+function getNotices() {
+  try {
+    var sheet = getSheet("Messages");
+    if (sheet.getLastRow() <= 1) return { success: true, data: [] };
+    var data = sheet.getDataRange().getValues();
+    var headers = data[0];
+    
+    var result = [];
+    for (var i = 1; i < data.length; i++) {
+      var row = data[i];
+      var msgType = String(row[7] || row[5] || '').trim();
+      var messageText = String(row[3] || '').trim();
+      
+      if (msgType.toUpperCase() === 'NOTICE' || msgType.toUpperCase() === 'NOTICEBOARD') {
+        result.push({
+          timestamp: row[0] || '',
+          memberNo: String(row[1] || ''),
+          memberName: String(row[2] || ''),
+          message: messageText,
+          read: true
+        });
+      }
+    }
+    return { success: true, data: result };
+  } catch (e) {
+    return { success: true, data: [] };
+  }
+}
+
+function getSavingsHistory(memberNo) {
+  var mData = getBulkExternalMonthlyDataMap()[memberNo] || {};
+  return mData;
+}
+
+// ============================================================
+// UPI / SMS ઓટો-રીકનસિલેશન (UPI/SMS Automation) ફંક્શન
+// ============================================================
+function processUpiSmsReconciliation(smsText, senderNumber, transactionAmount) {
+  try {
+    var amount = Math.round(Number(transactionAmount) || 0);
+    if (amount <= 0) return { success: false, message: "અમાન્ય રકમ." };
+
+    var matchedMemberNo = null;
+    var matchedMemberName = "";
+    var mobileClean = String(senderNumber || "").trim();
+
+    var membersRes = getAllMembers();
+    if (membersRes.success && membersRes.data) {
+      for (var i = 0; i < membersRes.data.length; i++) {
+        var m = membersRes.data[i];
+        if (m.mobile && mobileClean.includes(String(m.mobile).trim())) {
+          matchedMemberNo = m.memberNo;
+          matchedMemberName = m.name;
+          break;
+        }
+      }
+    }
+
+    if (!matchedMemberNo) {
+      var smsUpper = smsText.toUpperCase();
+      if (membersRes.success && membersRes.data) {
+        for (var j = 0; j < membersRes.data.length; j++) {
+          var mem = membersRes.data[j];
+          if (smsUpper.includes(String(mem.memberNo).toUpperCase()) || smsUpper.includes(String(mem.name).toUpperCase())) {
+            matchedMemberNo = mem.memberNo;
+            matchedMemberName = mem.name;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!matchedMemberNo) {
+      return { success: false, message: "SMS અથવા UPI ટ્રાન્ઝેક્શન સાથે કોઈ સભ્ય મેચ થયો નથી." };
+    }
+
+    var months = getExternalMonthHeaders();
+    var currentMonth = months.length > 0 ? months[months.length - 1] : "ચાલુ મહિનો";
+
+    var updateRes = updateExternalInstallmentWithEMI(matchedMemberNo, currentMonth, amount, 0);
+
+    addBankTransaction(new Date().toISOString().slice(0, 10), "UPI Auto-Recon: " + matchedMemberName, amount, 0, 0);
+
+    return { 
+      success: true, 
+      message: "✅ UPI ઓટો-મેચ સફળ! સભ્ય " + matchedMemberName + " (નં: " + matchedMemberNo + ") માટે ₹ " + amount + " જમા થયા." 
+    };
+
+  } catch (e) {
+    return { success: false, message: "ઓટો-રીકનસિલેશન ભૂલ: " + e.message };
+  }
+}
+
+// ============================================================
+// સભ્યની વિગત મેળવવા માટે
+// ============================================================
+function getMemberDetails(input) {
+  var allRes = getAllMembers();
+  if (allRes.success && allRes.data) {
+    var search = String(input).trim();
+    for (var i = 0; i < allRes.data.length; i++) {
+      if (String(allRes.data[i].memberNo).trim() === search || String(allRes.data[i].mobile).trim() === search) {
+        return { success: true, member: allRes.data[i] };
+      }
+    }
+  }
+  return { success: false, message: "કોઈ સભાસદ મળ્યો નહીં." };
+}

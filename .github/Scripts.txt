@@ -1,0 +1,1300 @@
+<script>
+// ============================================================
+// ગ્લોબલ વેરિએબલ્સ
+// ============================================================
+let currentUser = null;
+let allMembersDataCache = [];
+
+// ============================================================
+// યુટિલિટી ફંક્શન્સ
+// ============================================================
+function getFinancialYear() {
+    let today = new Date();
+    let year = today.getFullYear();
+    if(today.getMonth() >= 3) return year + "-" + (year + 1).toString().slice(-2);
+    else return (year - 1) + "-" + year.toString().slice(-2);
+}
+
+function showToast(message) {
+    let toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.innerHTML = `<span class="icon">ℹ️</span> ${message}`;
+    document.getElementById('toast-container').appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+}
+
+function openModal(modalId) {
+    document.getElementById(modalId).classList.add('active');
+}
+
+function closeModal(modalId) {
+    document.getElementById(modalId).classList.remove('active');
+}
+
+function openPrintWindow(title, htmlContent) {
+    var printWindow = window.open('', '_blank');
+    printWindow.document.write('<html><head><title>' + title + '</title></head><body>');
+    printWindow.document.write(htmlContent);
+    printWindow.document.write('</body></html>');
+    printWindow.document.close();
+    printWindow.focus();
+}
+
+// ============================================================
+// ટેબ સ્વિચિંગ
+// ============================================================
+function switchTab(tabId) {
+    document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+    document.querySelectorAll('.tab-nav button').forEach(btn => btn.classList.remove('active'));
+    document.getElementById(tabId).classList.add('active');
+    let btn = document.querySelector(`.tab-nav button[data-tab="${tabId}"]`);
+    if(btn) btn.classList.add('active');
+    closeAdminPanel();
+
+    if(tabId === 'tabDashboard') { loadDashboardStats(); }
+    if(tabId === 'tabPassbook') { updatePassbookLive(); }
+    if(tabId === 'tabRights') { renderRightsTable(); }
+    if(tabId === 'tabMonthly') { setupMonthlyTab(); }
+    if(tabId === 'tabMessages') { loadMessages(); }
+    if(tabId === 'tabBankInterest') { loadBankTransactions(); loadBankSummary(); }
+}
+
+// ============================================================
+// ભાષા સેટિંગ
+// ============================================================
+function setLanguage(lang) {
+    document.querySelectorAll('.lang-toggle button').forEach(btn => btn.classList.remove('active'));
+    if(lang === 'gu') {
+        document.getElementById('langGu').classList.add('active');
+    } else {
+        document.getElementById('langEn').classList.add('active');
+    }
+}
+
+// ============================================================
+// લોગિન / યુઝર મેનેજમેન્ટ
+// ============================================================
+function processAction() {
+    let mobile = document.getElementById('mobileNumber').value;
+    let pin = document.getElementById('userPin').value;
+    let memberNo = document.getElementById('memberNumberField').value;
+    let isPinMode = document.getElementById('memFieldWrapper').style.display === 'block';
+
+    if (isPinMode) {
+        if (mobile.length !== 10 || !memberNo || pin.length !== 4) {
+            document.getElementById('errorMsg').innerText = "બધી વિગતો સાચી ભરો.";
+            return;
+        }
+        document.getElementById('loginLoader').style.display = "block";
+        google.script.run
+            .withSuccessHandler(function(res) {
+                document.getElementById('loginLoader').style.display = "none";
+                showToast(res.message);
+            })
+            .generateOrUpdatePin(mobile, memberNo, pin);
+    } else {
+        // મૂળ લોગિન લોજિક
+        let loader = document.getElementById('loginLoader');
+        let errorMsg = document.getElementById('errorMsg');
+        if(mobile.length !== 10) { errorMsg.innerText = "સાચો ૧૦ આંકડાનો મોબાઈલ નંબર નાખો."; return; }
+        if(pin.length !== 4) { errorMsg.innerText = "૪ આંકડાનો પિન નાખો."; return; }
+        loader.style.display = "block";
+        google.script.run
+            .withSuccessHandler(function(res) {
+                loader.style.display = "none";
+                if(res.success) {
+                    currentUser = res.multiple ? res.members[0] : res.member;
+                    sessionStorage.setItem('anganvilaUser', JSON.stringify(currentUser));
+                    loginUser(currentUser, false);
+                } else {
+                    errorMsg.innerText = res.message;
+                }
+            })
+            .verifyAndGetMembers(mobile, pin);
+    }
+}
+
+function loginUser(user, isReload) {
+    document.getElementById('loginArea').style.display = 'none';
+    document.getElementById('billResult').style.display = 'block';
+    
+    document.getElementById('wName').innerText = user.name;
+    let roleName = user.role === 'admin' ? "⚙️ એડમિન" : (user.role === 'president' ? "👑 પ્રમુખ" : "👤 સભ્ય");
+    document.getElementById('wRole').innerText = roleName;
+    
+    if(user.role === 'admin' || user.role === 'president') {
+        document.getElementById('adminToggleBtn').style.display = 'inline-flex';
+        document.getElementById('viewMemberBtn').style.display = 'inline-flex';
+        document.getElementById('tabMonthlyBtn').style.display = 'inline-flex';
+        document.getElementById('tabPrintReportsBtn').style.display = 'inline-flex';
+        document.getElementById('tabBankInterestBtn').style.display = 'inline-flex';
+    }
+    if(user.role === 'admin') {
+        document.getElementById('tabRightsBtn').style.display = 'inline-flex';
+    } else {
+        document.getElementById('tabRightsBtn').style.display = 'none';
+    }
+
+    document.getElementById('bMemberNo').innerText = user.memberNo;
+    document.getElementById('bName').innerText = user.name;
+    document.getElementById('bMobile').innerText = user.mobile;
+    document.getElementById('bAddress').innerText = user.address;
+    document.getElementById('bBuilding').innerText = user.building;
+    document.getElementById('bYearly').innerText = Math.round(user.yearlySavings || 0);
+    document.getElementById('bTotal').innerText = Math.round(user.totalSavings || user.gTotal || 0);
+    
+    if(user.loanAmt > 0) {
+        document.getElementById('loanDetailsContainer').style.display = 'block';
+        document.getElementById('noLoanMessage').style.display = 'none';
+        document.getElementById('bLoanAmt').innerText = Math.round(user.loanAmt);
+        document.getElementById('bLoanInst').innerText = Math.round(user.loanInst);
+        document.getElementById('bLoanIntTotal').innerText = Math.round(user.loanIntTotal);
+        document.getElementById('bLoanPri').innerText = Math.round(user.loanPri);
+        document.getElementById('bPaidLoan').innerText = Math.round(user.paidLoan);
+        document.getElementById('bInstPaid').innerText = user.instPaid;
+        document.getElementById('bInstPending').innerText = user.instPending;
+        document.getElementById('bTotalRemLoan').innerText = Math.round(user.totalRemLoan);
+        if(user.checkNo) {
+            document.getElementById('checkDetailsRow').style.display = 'flex';
+            document.getElementById('bCheckNo').innerText = user.checkNo;
+            document.getElementById('bCheckDate').innerText = user.checkDate;
+        }
+    } else {
+        document.getElementById('loanDetailsContainer').style.display = 'none';
+        document.getElementById('noLoanMessage').style.display = 'block';
+    }
+
+    document.getElementById('profileName').innerText = user.name;
+    document.getElementById('profileMemberNo').innerText = user.memberNo;
+    document.getElementById('profileMobile').innerText = user.mobile;
+    document.getElementById('profileAddress').innerText = user.address;
+    document.getElementById('profileBuilding').innerText = user.building;
+    document.getElementById('profileRoleTag').innerText = roleName;
+    document.getElementById('profileSavings').innerText = "કુલ બચત: ₹ " + Math.round(user.totalSavings || 0);
+    document.getElementById('profileYearly').innerText = "આ વર્ષમાં: ₹ " + Math.round(user.yearlySavings || 0);
+    document.getElementById('profileLoan').innerText = "₹ " + Math.round(user.loanAmt || 0);
+    document.getElementById('profileEmi').innerText = "₹ " + Math.round(user.loanInst || 0);
+
+    if(user.nocRight === 'YES') {
+        document.getElementById('selfNocBtn').style.display = 'inline-flex';
+    }
+    switchTab('tabHome');
+    if(!isReload) showToast('સફળતાપૂર્વક લોગ-ઇન થયા! ✅');
+    checkUnreadMessages();
+
+    google.script.run
+        .withSuccessHandler(function(res) {})
+        .preloadMemberList();
+}
+
+function updatePassbookLive() {
+    if(currentUser) {
+        document.getElementById('bTotal').innerText = Math.round(currentUser.totalSavings || 0);
+    }
+    google.script.run
+        .withSuccessHandler(function(res) {})
+        .getLiveBalances();
+}
+
+function resetPage() {
+    sessionStorage.removeItem('anganvilaUser');
+    currentUser = null;
+    allMembersDataCache = [];
+    document.getElementById('billResult').style.display = 'none';
+    document.getElementById('loginArea').style.display = 'block';
+    document.getElementById('loginArea').scrollIntoView({ behavior: 'smooth' });
+}
+
+function viewPassbookPreview() {
+    if(!currentUser) return;
+    let user = currentUser;
+    let loanHtml = '';
+    if(user.loanAmt > 0) {
+        loanHtml = `
+            <div style="margin:12px 0; border-top:2px solid #000; padding-top:10px;">
+                <h4 style="font-weight:bold; font-size:16pt;">🏦 કરજની વિગત</h4>
+                <table style="width:100%; border-collapse:collapse; margin-top:6px; font-size:14pt;">
+                    <tr><td style="padding:4px;">કુલ કરજ</td><td style="padding:4px;"><strong>₹ ${Math.round(user.loanAmt)}</strong></td></tr>
+                    <tr><td style="padding:4px;">ચેક નંબર</td><td style="padding:4px;"><strong>${user.checkNo || '-'}</strong></td></tr>
+                    <tr><td style="padding:4px;">તારીખ</td><td style="padding:4px;"><strong>${user.checkDate || '-'}</strong></td></tr>
+                    <tr><td style="padding:4px;">માસિક EMI</td><td style="padding:4px;"><strong>₹ ${Math.round(user.loanInst)}</strong></td></tr>
+                    <tr><td style="padding:4px;">કરજ બાકી રકમ</td><td style="padding:4px;"><strong>₹ ${Math.round(user.totalRemLoan)}</strong></td></tr>
+                    <tr><td style="padding:4px;">બાકી મહિના/હપ્તા</td><td style="padding:4px;"><strong>${user.instPending} મહિના</strong></td></tr>
+                </table>
+            </div>
+        `;
+    } else {
+        loanHtml = `
+            <div style="margin:12px 0; border-top:2px solid #000; padding-top:10px; text-align:center; font-weight:bold; color:#2e7d32; font-size:18pt;">
+                🎉 તમે મંડળમાંથી કોઇ કરજ લીઘેલ નથી. ઘન્યવાદ...
+            </div>
+        `;
+    }
+
+    let html = `
+        <style>
+            @page { size: A4; margin: 0; }
+            body { margin: 0; padding: 0; font-family: 'Inter', sans-serif; background: #fff; }
+            .passbook-container { 
+                width: 100%; 
+                padding: 1.5cm 1cm; 
+                box-sizing: border-box;
+                border: 1px solid #000;
+                display: flex;
+                flex-direction: column;
+            }
+            .passbook-header {
+                display: flex;
+                align-items: center;
+                gap: 16px;
+                margin-bottom: 16px;
+                border-bottom: 2px solid #000;
+                padding-bottom: 12px;
+            }
+            .passbook-header img { width: 70px; height: 70px; border-radius: 50%; }
+            .passbook-header h2 { font-size: 22pt; margin: 0; font-weight: 800; }
+            .passbook-header p { font-size: 14pt; margin: 0; color: #333; }
+            .passbook-body { font-size: 14pt; }
+            .passbook-body table { width: 100%; border-collapse: collapse; font-size: 14pt; }
+            .passbook-body td { padding: 6px 4px; }
+            .passbook-footer { margin-top: 16px; border-top: 1px solid #ccc; padding-top: 8px; text-align: center; font-size: 12pt; color: #666; }
+            .print-btn-container { text-align: center; margin: 20px 0; }
+            .print-btn-container button { padding: 12px 40px; font-size: 16pt; background: #2e7d32; color: #fff; border: none; border-radius: 12px; cursor: pointer; }
+        </style>
+        <div class="passbook-container">
+            <div class="passbook-header">
+                <img src="https://lh3.googleusercontent.com/d/1pLd8AdiDVSZfGQ5etl6XpN4mxUeoGda2">
+                <div><h2>આંગનવીલા બચત મંડળ</h2><p>પાલનપુર | સભાસદની પાસ બુક</p></div>
+            </div>
+            <div class="passbook-body">
+                <p style="font-size:14pt; margin:4px 0;">તારીખ: ${new Date().toLocaleDateString('en-GB')}</p>
+                <table>
+                    <tr><td style="font-weight:bold;">સભાસદ નં:</td><td><strong>${user.memberNo}</strong></td></tr>
+                    <tr><td style="font-weight:bold;">સભાસદનું નામ:</td><td><strong>${user.name}</strong></td></tr>
+                    <tr><td style="font-weight:bold;">મોબાઈલ નંબર:</td><td>${user.mobile}</td></tr>
+                    <tr><td style="font-weight:bold;">સરનામું:</td><td>${user.address}, મકાન નં: ${user.building}</td></tr>
+                </table>
+                <div style="margin-top:12px;">
+                    <h4 style="font-weight:bold; font-size:16pt;">💰 બચતની વિગત</h4>
+                    <table>
+                        <tr><td>ચાલુ વર્ષની જમા</td><td><strong>₹ ${Math.round(user.yearlySavings || 0)}</strong></td></tr>
+                        <tr><td>સભાસદની આજ દિન સુધીની કુલ બચત</td><td><strong>₹ ${Math.round(user.totalSavings || 0)}</strong></td></tr>
+                    </table>
+                </div>
+                ${loanHtml}
+                <div class="passbook-footer">
+                    © આંગનવીલા બચત મંડળ – પાલનપુર
+                </div>
+            </div>
+        </div>
+        <div class="print-btn-container">
+            <button onclick="window.print()">🖨️ પ્રિન્ટ કરો</button>
+            <button onclick="window.close()" style="background:#ccc; color:#000; margin-left:12px;">❌ બંદ કરો</button>
+        </div>
+    `;
+    var printWindow = window.open('', '_blank');
+    printWindow.document.write('<html><head><title>પાસ બુક</title></head><body>');
+    printWindow.document.write(html);
+    printWindow.document.write('</body></html>');
+    printWindow.document.close();
+    printWindow.focus();
+}
+
+function loadDashboardStats() {
+    document.getElementById('statMembers').innerText = "⏳";
+    document.getElementById('statFunds').innerText = "⏳";
+    document.getElementById('statLoansGiven').innerText = "⏳";
+    document.getElementById('statOpeningBalance').innerText = "⏳";
+    document.getElementById('dashboardLastUpdate').innerText = "લોડ થાય છે...";
+    
+    google.script.run
+        .withSuccessHandler(function(res) {
+            if(res.success) {
+                document.getElementById('statMembers').innerText = res.totalMembers;
+                document.getElementById('statFunds').innerText = "₹ " + Math.round(res.totalFunds).toLocaleString('en-IN');
+                document.getElementById('statBankFD').innerText = "₹ " + Math.round(res.bankFD).toLocaleString('en-IN');
+                document.getElementById('statLoansGiven').innerText = "₹ " + Math.round(res.totalLoansGiven).toLocaleString('en-IN');
+                document.getElementById('statOpeningBalance').innerText = "₹ " + Math.round(res.openingBalance).toLocaleString('en-IN');
+                document.getElementById('dashboardLastUpdate').innerText = new Date().toLocaleTimeString();
+            }
+        })
+        .getDashboardStatsFast();
+}
+
+function setupMonthlyTab() {
+    if(allMembersDataCache.length === 0) {
+        google.script.run
+            .withSuccessHandler(function(res) {
+                if(res.success) {
+                    allMembersDataCache = res.data;
+                    populateMonthlyUI();
+                }
+            })
+            .getAllMembersWithRights();
+    } else {
+        populateMonthlyUI();
+    }
+}
+
+function populateMonthlyUI() {
+    var mNames = ["એપ્રિલ-26","મે-26","જૂન-26","જુલાઈ-26","ઓગસ્ટ-26","સપ્ટે-26","ઓક્ટો-26","નવે-26","ડિસે-26","જાન્યુ-27","ફેબ્રુ-27","માર્ચ-27"];
+    var sel = document.getElementById('monthlyMonthSelect');
+    sel.innerHTML = "";
+    
+    var today = new Date();
+    var month = today.getMonth();
+    var year = today.getFullYear();
+    var defaultIndex = 0;
+    if (year === 2026 && month >= 3) defaultIndex = month - 3;
+    else if (year === 2027 && month <= 2) defaultIndex = month + 9;
+    else defaultIndex = 0;
+
+    google.script.run
+        .withSuccessHandler(function(months) {
+            if(months && months.length > 0) {
+                sel.innerHTML = '';
+                months.forEach(function(m, idx) {
+                    var opt = new Option(m, m);
+                    sel.add(opt);
+                    if (idx === defaultIndex) opt.selected = true;
+                });
+            } else {
+                mNames.forEach(function(m, idx) {
+                    var opt = new Option(m, m);
+                    sel.add(opt);
+                    if (idx === defaultIndex) opt.selected = true;
+                });
+            }
+        })
+        .getExternalMonthHeaders();
+
+    var mSel = document.getElementById('monthlyMemberSelect');
+    mSel.innerHTML = "<option value=''>- પસંદ કરો -</option>";
+    
+    allMembersDataCache.forEach(function(m) {
+        var bld = (m.building && m.building !== '') ? m.building : '-';
+        mSel.add(new Option(m.name + ' (' + m.memberNo + ') | મકાન નં: ' + bld, m.memberNo));
+    });
+    
+    mSel.onchange = loadMemberMonthlyView;
+}
+
+function loadMemberMonthlyView() {
+    var memNo = document.getElementById('monthlyMemberSelect').value;
+    if(!memNo) { 
+        document.getElementById('monthlyTableContainer').innerHTML = "<p>👆 સભાસદ પસંદ કરો.</p>";
+        document.getElementById('emiInputContainer').style.display = 'none';
+        return;
+    }
+    document.getElementById('monthlyTableContainer').innerHTML = "⏳ ડેટા લાવે છે...";
+    google.script.run
+        .withSuccessHandler(function(res) {
+            if(res.success) {
+                var mObj = res.member || {};
+                var totalSavings = Math.round(mObj.totalSavings || 0);
+                var loanAmt = Math.round(mObj.loanAmt || 0);
+                var loanInst = Math.round(mObj.loanInst || 0);
+                var loanIntTotal = Math.round(mObj.loanIntTotal || 0);
+                var loanPri = Math.round(mObj.loanPri || 0);
+                var paidLoan = Math.round(mObj.paidLoan || 0);
+                var totalRemLoan = Math.round(mObj.totalRemLoan || 0);
+
+                var html = '<table class="rights-table" style="width:100%; font-size:0.9rem;"><tr><th>મહિનો</th><th>એક્શન</th></tr>';
+                var total = 0;
+                var displayMonths = res.months.slice(0, 12);
+                displayMonths.forEach(function(m, idx) {
+                    var amt = Math.round(res.values[idx] || 0);
+                    total += amt;
+                    if(amt > 0) {
+                        html += '<tr><td>' + m + ' <strong>(₹ ' + amt + ')</strong></td><td><button onclick="removeMonthly(\'' + memNo + '\',\'' + m + '\')" style="padding:4px 10px; background:rgba(229,57,53,0.1); color:var(--red-400); border:1px solid rgba(229,57,53,0.3); border-radius:8px; cursor:pointer;">❌ રદ કરો</button></td></tr>';
+                    } else {
+                        html += '<tr><td>' + m + '</td><td>-</td></tr>';
+                    }
+                });
+                html += '<tr style="font-weight:bold; border-top:2px solid #000;"><td>કૂલ જમા (ઓટો)</td><td>₹ ' + total + '</td></tr>';
+                html += '</table>';
+                
+                var J4Emi = Math.round(res.autoEmi || 0);
+                
+                html += '<div style="margin-top:12px; background:rgba(255,255,255,0.4); padding:12px; border-radius:12px; border:1px solid rgba(46,125,50,0.1);">';
+                html += '<div style="font-weight:bold; color:var(--green-400); font-size:1rem; margin-bottom:6px;">💰 સભાસદની આજ દિન સુધીની કુલ બચત: ₹ ' + totalSavings + '</div>';
+                html += '<div><strong>🔢 મકાન નંબર:</strong> ' + (mObj.building || '-') + ' | <strong>📱 મોબાઇલ:</strong> ' + (mObj.mobile || '-') + '</div>';
+                html += '</div>';
+
+                if(loanAmt > 0) {
+                    html += '<div style="margin-top:10px; background:rgba(249,168,37,0.06); padding:12px; border-radius:12px; border:1px solid rgba(249,168,37,0.2);">';
+                    html += '<div style="font-weight:bold; color:var(--gold-400); font-size:1rem; margin-bottom:6px;">🏦 કરજની સંપૂર્ણ વિગત</div>';
+                    html += '<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:0.85rem;">';
+                    html += '<div><strong>લીધેલ કરજ:</strong> ₹ ' + loanAmt + '</div>';
+                    html += '<div><strong>માસિક EMI:</strong> ₹ ' + loanInst + '</div>';
+                    html += '<div><strong>ભરેલ વ્યાજ:</strong> ₹ ' + loanIntTotal + '</div>';
+                    html += '<div><strong>ભરેલ મુદ્દલ:</strong> ₹ ' + loanPri + '</div>';
+                    html += '<div><strong>કુલ ભરપાઇ થયેલ:</strong> ₹ ' + paidLoan + '</div>';
+                    html += '<div><strong>બાકી કરજ:</strong> <strong style="color:var(--red-400);">₹ ' + totalRemLoan + '</strong></div>';
+                    html += '</div></div>';
+                } else {
+                    html += '<div style="margin-top:10px; padding:8px; background:rgba(46,125,50,0.04); border-radius:10px; text-align:center; color:var(--green-400); font-size:0.85rem;">🎉 કોઈ કરજ લીધેલ નથી.</div>';
+                }
+
+                if(res.emiPayments && res.emiPayments.length > 0) {
+                    html += '<div style="margin-top:12px; background:rgba(30,136,229,0.04); padding:12px; border-radius:12px; border:1px solid rgba(30,136,229,0.1);">';
+                    html += '<div style="font-weight:bold; color:var(--blue-400); font-size:0.95rem; margin-bottom:6px;">🏦 EMI જમા વિગત</div>';
+                    html += '<table class="rights-table" style="width:100%; font-size:0.85rem;"><tr><th>મહિનો</th><th>EMI રકમ</th><th>એક્શન</th></tr>';
+                    res.emiPayments.forEach(function(emi) {
+                        html += '<tr><td>' + emi.month + '</td><td>₹ ' + Math.round(emi.amount) + '</td><td><button onclick="removeEMI(\'' + memNo + '\',\'' + emi.month + '\')" style="padding:4px 10px; background:rgba(229,57,53,0.1); color:var(--red-400); border:1px solid rgba(229,57,53,0.3); border-radius:8px; cursor:pointer;">❌ રદ કરો</button></td></tr>';
+                    });
+                    html += '</table></div>';
+                }
+
+                document.getElementById('monthlyTableContainer').innerHTML = html;
+                
+                // ================================================
+// ================================================
+// 🛠️ EMI બોક્સ - ફક્ત કરજ ધારક માટે
+// ================================================
+var emiContainer = document.getElementById('emiInputContainer');
+var emiAmountField = document.getElementById('emiAmount');
+
+// ડીબગ માટે - કન્સોલમાં જુઓ
+console.log("loanAmt:", loanAmt);
+console.log("emiContainer:", emiContainer);
+console.log("emiAmountField:", emiAmountField);
+
+// જો loanAmt > 0 હોય તો જ EMI બોક્સ બતાવો
+if (loanAmt > 0) {
+    if (emiContainer) {
+        emiContainer.style.display = 'block';
+        emiContainer.style.visibility = 'visible'; // વધારાની ખાતરી
+    }
+    if (emiAmountField) {
+        emiAmountField.value = J4Emi || loanInst || 0;
+    }
+    // EMI લેબલ પણ બતાવો
+    var emiLabel = document.querySelector('label[for="emiAmount"]');
+    if (emiLabel) emiLabel.style.display = 'block';
+} else {
+    // કરજ ન હોય તો EMI બોક્સ છુપાવો
+    if (emiContainer) {
+        emiContainer.style.display = 'none';
+    }
+    if (emiAmountField) {
+        emiAmountField.value = "";
+    }
+    var emiLabel = document.querySelector('label[for="emiAmount"]');
+    if (emiLabel) emiLabel.style.display = 'none';
+}
+
+            } else {
+                document.getElementById('monthlyTableContainer').innerHTML = "ડેટા મળ્યો નથી.";
+            }
+        })
+        .getExternalMemberMonthlyData(memNo);
+}
+
+function saveMonthlyDeposit() {
+    var memNo = document.getElementById('monthlyMemberSelect').value;
+    var month = document.getElementById('monthlyMonthSelect');
+    var monthName = month.options[month.selectedIndex].text;
+    var amount = document.getElementById('monthlyAmount').value;
+    var emi = document.getElementById('emiAmount') ? document.getElementById('emiAmount').value : "";
+
+    if(!memNo) return showToast("સભ્ય પસંદ કરો!");
+    
+    // ડીબગ માટે
+    console.log("Amount:", amount, "EMI:", emi);
+    
+    // amount અને emi બંને ખાલી હોય તો જ એરર
+    if((!amount || amount === "0") && (!emi || emi === "0")) {
+        return showToast("બચત અથવા EMI ની રકમ દાખલ કરો!");
+    }
+    
+    showToast("જમા થઈ રહ્યું છે ⏳...");
+    google.script.run
+        .withSuccessHandler(function(res) {
+            showToast(res.message);
+            document.getElementById('monthlyAmount').value = "";
+            // EMI ફીલ્ડ ખાલી ન કરો, કારણ કે તે ડિફોલ્ટ વેલ્યુ હોઈ શકે
+            loadMemberMonthlyView();
+        })
+        .updateExternalInstallmentWithEMI(memNo, monthName, amount, emi);
+}
+
+function removeMonthly(memNo, monthName) {
+    if(!confirm("શું તમે ખરેખર " + monthName + " ની જમા રદ કરવા માંગો છો?")) return;
+    showToast("રદ થઈ રહ્યું છે ⏳...");
+    google.script.run
+        .withSuccessHandler(function(res) {
+            showToast(res.message);
+            loadMemberMonthlyView();
+        })
+        .clearExternalInstallment(memNo, monthName);
+}
+
+function removeEMI(memNo, month) {
+    if(!confirm("શું તમે " + month + " ની EMI જમા રદ કરવા માંગો છો?")) return;
+    showToast("રદ થઈ રહ્યું છે...");
+    google.script.run
+        .withSuccessHandler(function(res) {
+            showToast(res.message || "EMI રદ થઈ.");
+            loadMemberMonthlyView();
+        })
+        .clearEMIPayment(memNo, month);
+}
+
+function renderRightsTable() {
+    if(!currentUser || currentUser.role !== 'admin') {
+        document.getElementById('rightsTableContainer').innerHTML = "<p style='color:var(--red-400);'>⛔ આ ટૅબ ફક્ત એડમિન માટે છે.</p>";
+        return;
+    }
+    if(allMembersDataCache.length === 0) { 
+        document.getElementById('rightsTableContainer').innerHTML = "⏳ સભ્યો લાવવામાં આવી રહ્યા છે..."; 
+        loadRights();
+        return; 
+    }
+    var html = '<table class="rights-table"><tr><th>સભ્ય</th><th>NOC</th><th>પ્રિન્ટ</th><th>માસિક જમા</th><th>બેંક</th></tr>';
+    allMembersDataCache.forEach(function(m, i) {
+        html += '<tr><td><strong>' + m.name + '</strong> (' + m.memberNo + ')</td>';
+        html += '<td><input type="checkbox" id="noc_' + i + '" ' + (m.nocRight==='YES'?'checked':'') + '></td>';
+        html += '<td><input type="checkbox" id="pr_' + i + '" ' + (m.printReportRight==='YES'?'checked':'') + '></td>';
+        html += '<td><input type="checkbox" id="md_' + i + '" ' + (m.monthlyDepositRight==='YES'?'checked':'') + '></td>';
+        html += '<td><input type="checkbox" id="bk_' + i + '" ' + (m.bankRight==='YES'?'checked':'') + '></td></tr>';
+    });
+    html += '</table>';
+    document.getElementById('rightsTableContainer').innerHTML = html;
+}
+
+function loadRights() {
+    if(!currentUser || currentUser.role !== 'admin') {
+        document.getElementById('rightsTableContainer').innerHTML = "<p style='color:var(--red-400);'>⛔ ફક્ત એડમિન</p>";
+        return;
+    }
+    document.getElementById('rightsTableContainer').innerHTML = "⏳ તાજું થઈ રહ્યું છે...";
+    google.script.run
+        .withSuccessHandler(function(res) {
+            if(res.success) {
+                allMembersDataCache = res.data;
+                renderRightsTable();
+                showToast("તાજું થઈ ગયું!");
+            }
+        })
+        .getAllMembersWithRights();
+}
+
+function saveAllPermissions() {
+    if(!currentUser || currentUser.role !== 'admin') {
+        showToast("⛔ ફક્ત એડમિન");
+        return;
+    }
+    showToast("સેવ થઈ રહ્યું છે... ⏳");
+    var updates = allMembersDataCache.map(function(m, i) {
+        return {
+            memberNo: m.memberNo,
+            noc: document.getElementById('noc_' + i).checked ? 'YES' : 'NO',
+            prnt: document.getElementById('pr_' + i).checked ? 'YES' : 'NO',
+            mDep: document.getElementById('md_' + i).checked ? 'YES' : 'NO',
+            bnk: document.getElementById('bk_' + i).checked ? 'YES' : 'NO'
+        };
+    });
+    google.script.run
+        .withSuccessHandler(function(res) {
+            showToast(res.message);
+        })
+        .batchUpdatePermissions(updates);
+}
+
+function addBankTransaction() {
+    var date = document.getElementById('bankDate').value;
+    var desc = document.getElementById('bankDesc').value.trim();
+    var dep = parseFloat(document.getElementById('bankDeposit').value) || 0;
+    var wtd = parseFloat(document.getElementById('bankWithdraw').value) || 0;
+    var rate = parseFloat(document.getElementById('bankRate').value) || 0;
+    if(!date || !desc) return showToast("તારીખ અને વર્ણન ભરો!");
+    if(dep === 0 && wtd === 0) return showToast("જમા અથવા ઉપાડ રકમ ભરો!");
+    showToast("વ્યવહાર ઉમેરાઈ રહ્યો છે...");
+    google.script.run
+        .withSuccessHandler(function(res) {
+            showToast(res.message);
+            loadBankTransactions();
+            loadBankSummary();
+            document.getElementById('bankDeposit').value = '';
+            document.getElementById('bankWithdraw').value = '';
+        })
+        .addBankTransaction(date, desc, dep, wtd, rate);
+}
+
+function loadBankTransactions() {
+    google.script.run
+        .withSuccessHandler(function(res) {
+            if(!res.data || res.data.length === 0) {
+                document.getElementById('bankTransactionList').innerHTML = "<p style='text-align:center;color:var(--text-muted);'>કોઈ વ્યવહાર નથી.</p>";
+                return;
+            }
+            var html = '<table class="report-table"><tr><th>તારીખ</th><th>વર્ણન</th><th>જમા</th><th>ઉપાડ</th><th>સિલક</th><th>વ્યાજ દર</th><th>માસિક વ્યાજ</th></tr>';
+            res.data.forEach(function(row) {
+                html += '<tr><td>' + row[0] + '</td><td>' + row[1] + '</td><td>₹ ' + Math.round(row[2]) + '</td><td>₹ ' + Math.round(row[3]) + '</td><td>₹ ' + Math.round(row[4]) + '</td><td>' + row[5] + '%</td><td>₹ ' + Math.round(row[6]) + '</td></tr>';
+            });
+            html += '</table>';
+            document.getElementById('bankTransactionList').innerHTML = html;
+        })
+        .getBankTransactions();
+}
+
+function loadBankSummary() {
+    google.script.run
+        .withSuccessHandler(function(res) {
+            var html = '';
+            html += '<div class="stat-card green"><div class="stat-icon">💰</div><div class="number">₹ ' + Math.round(res.totalDeposits) + '</div><div class="label">કુલ જમા</div></div>';
+            html += '<div class="stat-card pink"><div class="stat-icon">💸</div><div class="number">₹ ' + Math.round(res.totalWithdrawals) + '</div><div class="label">કુલ ઉપાડ</div></div>';
+            html += '<div class="stat-card gold"><div class="stat-icon">📈</div><div class="number">₹ ' + Math.round(res.totalInterest) + '</div><div class="label">કુલ વ્યાજ</div></div>';
+            html += '<div class="stat-card blue"><div class="stat-icon">⚖️</div><div class="number">₹ ' + Math.round(res.currentBalance) + '</div><div class="label">હાલની સિલક</div></div>';
+            document.getElementById('bankSummary').innerHTML = html;
+        })
+        .getBankSummary();
+}
+
+function printReportWindow(title) {
+    var container = document.getElementById('printReportContainer');
+    var tableDiv = container.querySelector('div[style*="overflow-x"]');
+    if(!tableDiv) return;
+    
+    var tableHtml = tableDiv.innerHTML;
+    
+    var fullHtml = `
+        <style>
+            @page { size: A4 landscape; margin: 1cm; }
+            body { font-family: 'Inter', sans-serif; padding: 0; margin: 0; color: #000; }
+            .print-header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #2e7d32; padding-bottom: 15px; display: flex; align-items: center; justify-content: center; gap: 20px; }
+            .print-header img { width: 70px; height: 70px; border-radius: 50%; border: 2px solid #2e7d32; padding: 2px; }
+            .print-header h1 { margin: 0; font-size: 24px; color: #2e7d32; font-weight: 900; }
+            .print-title { text-align: center; font-size: 18px; font-weight: bold; margin-bottom: 15px; text-decoration: underline; color: #333; }
+            
+            table { width: 100%; border-collapse: collapse; font-size: 13px; } 
+            th, td { border: 1px solid #aaa; padding: 8px 5px; text-align: left; }
+            th { background-color: #e2ece0; color: #1a3a2a; font-weight: bold; font-size: 14px; }
+            
+            tr { page-break-inside: avoid; }
+        </style>
+        <div class="print-header">
+            <img src="https://lh3.googleusercontent.com/d/1pLd8AdiDVSZfGQ5etl6XpN4mxUeoGda2" alt="Logo">
+            <h1>!! આંગનવીલા બચત મંડળ-પાલનપુર !!</h1>
+        </div>
+        <div class="print-title">${title}</div>
+        ${tableHtml}
+    `;
+    
+    var printWin = window.open('', '_blank');
+    printWin.document.write('<html><head><title>' + title + '</title></head><body>');
+    printWin.document.write(fullHtml);
+    printWin.document.write('</body></html>');
+    printWin.document.close();
+    printWin.focus();
+    
+    setTimeout(function() {
+        printWin.print();
+    }, 500);
+}
+
+function renderReport(type) {
+    var container = document.getElementById('printReportContainer');
+    container.style.display = 'block';
+    container.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted);">⏳ રિપોર્ટ લોડ થઈ રહ્યો છે...</div>';
+
+    var callback = function(res) {
+        if(!res.success) {
+            container.innerHTML = '<div style="color:var(--red-400);">❌ ' + (res.message || 'ડેટા મળ્યો નથી.') + '</div>';
+            return;
+        }
+        var html = '';
+        var title = '';
+        
+        switch(type) {
+            case 'memberList':
+                title = '૧. સભાસદોની યાદી';
+                html = '<table class="report-table"><tr><th>સભાસદ નંબર</th><th>મકાન નંબર</th><th>નામ</th><th>મોબાઇલ નંબર</th></tr>';
+                res.data.forEach(function(m) {
+                    html += '<tr><td>' + m.memberNo + '</td><td>' + m.building + '</td><td>' + m.name + '</td><td>' + m.mobile + '</td></tr>';
+                });
+                html += '<tr style="font-weight:bold; background-color:#e2ece0;"><td colspan="3" style="text-align:right;">કુલ એકંદર (સભાસદોની સંખ્યા):</td><td>' + res.data.length + '</td></tr>';
+                html += '</table>';
+                break;
+                
+            case 'individualSavings':
+                title = '૨. વ્યક્તિગત બચત રજીસ્ટર (માહે: એપ્રિલ-૨૬ થી માર્ચ-૨૭)';
+                
+                html = '<table class="report-table"><tr><th>સભાસદ નં</th><th>મકાન નં</th><th>નામ</th><th>મોબાઇલ નંબર</th>';
+                res.months.forEach(function(m) { html += '<th>' + m + '</th>'; });
+                html += '<th>કૂલ</th><th>સભ્ય ફી</th><th>Bank Passbook Balance</th><th>કરજ રકમ</th><th>કરજ EMI</th><th>વ્યાજ રકમ</th><th>મુદ્દલ રકમ</th><th>ભરપાઈ રકમ</th><th>બાકી રકમ</th></tr>';
+                
+                var monthTotals = new Array(res.months.length).fill(0);
+                var grandTotalSav = 0;
+                var tMemberFee = 0;
+                var tBankBal = 0;
+                var tLoanAmt = 0, tLoanInst = 0, tLoanInt = 0, tLoanPri = 0, tPaidLoan = 0, tRemLoan = 0;
+
+                res.data.forEach(function(row) {
+                    html += '<tr><td>' + row.memberNo + '</td><td>' + row.building + '</td><td>' + row.name + '</td><td>' + row.mobile + '</td>';
+                    
+                    var rowSum = 0;
+                    row.monthlyData.forEach(function(amt, idx) {
+                        rowSum += amt;
+                        monthTotals[idx] += amt;
+                        html += '<td>₹ ' + Math.round(amt) + '</td>';
+                    });
+                    
+                    grandTotalSav += rowSum;
+                    
+                    let memberFee = 0;
+                    let passbookBal = 8000;
+                    
+                    tMemberFee += memberFee;
+                    tBankBal += passbookBal;
+                    
+                    tLoanAmt += row.loanAmt;
+                    tLoanInst += row.loanInst;
+                    tLoanInt += row.loanIntTotal;
+                    tLoanPri += row.loanPri;
+                    tPaidLoan += row.paidLoan;
+                    tRemLoan += row.totalRemLoan;
+                    
+                    html += '<td><strong>₹ ' + Math.round(rowSum) + '</strong></td>';
+                    html += '<td>₹ ' + memberFee + '</td>';
+                    html += '<td>₹ ' + passbookBal + '</td>';
+                    html += '<td>' + (row.loanAmt > 0 ? '₹ ' + Math.round(row.loanAmt) : '-') + '</td>';
+                    html += '<td>' + (row.loanInst > 0 ? '₹ ' + Math.round(row.loanInst) : '-') + '</td>';
+                    html += '<td>' + (row.loanIntTotal > 0 ? '₹ ' + Math.round(row.loanIntTotal) : '-') + '</td>';
+                    html += '<td>' + (row.loanPri > 0 ? '₹ ' + Math.round(row.loanPri) : '-') + '</td>';
+                    html += '<td>' + (row.paidLoan > 0 ? '₹ ' + Math.round(row.paidLoan) : '-') + '</td>';
+                    html += '<td>' + (row.totalRemLoan > 0 ? '<strong style="color:red;">₹ ' + Math.round(row.totalRemLoan) + '</strong>' : '-') + '</td>';
+                    html += '</tr>';
+                });
+                
+                html += '<tr style="font-weight:bold; background-color:#e2ece0;">';
+                html += '<td colspan="4" style="text-align:right;">કુલ એકંદર:</td>';
+                monthTotals.forEach(function(tot) {
+                    html += '<td>₹ ' + Math.round(tot) + '</td>';
+                });
+                html += '<td><strong>₹ ' + Math.round(grandTotalSav) + '</strong></td>';
+                html += '<td>₹ ' + Math.round(tMemberFee) + '</td>';
+                html += '<td>₹ ' + Math.round(tBankBal) + '</td>';
+                html += '<td>₹ ' + Math.round(tLoanAmt) + '</td>';
+                html += '<td>₹ ' + Math.round(tLoanInst) + '</td>';
+                html += '<td>₹ ' + Math.round(tLoanInt) + '</td>';
+                html += '<td>₹ ' + Math.round(tLoanPri) + '</td>';
+                html += '<td>₹ ' + Math.round(tPaidLoan) + '</td>';
+                html += '<td>₹ ' + Math.round(tRemLoan) + '</td>';
+                html += '</tr>';
+                
+                html += '</table>';
+                break;
+                
+            case 'loanBorrowers':
+                title = '૩. કરજ લેનારની યાદી';
+                html = '<table class="report-table"><tr><th>સભાસદ નં</th><th>નામ</th><th>હપ્તો (EMI)</th><th>કરજ રકમ</th><th>બાકી રકમ</th><th>ચેક નં.</th><th>તારીખ</th><th>સાક્ષી-૧</th><th>સાક્ષી-૨</th></tr>';
+                
+                var tEmi = 0, tLoan = 0, tRem = 0;
+                res.data.forEach(function(m) {
+                    tEmi += Math.round(m.col6);
+                    tLoan += Math.round(m.loanAmt);
+                    tRem += Math.round(m.totalRemLoan);
+                    html += '<tr><td>' + m.memberNo + '</td><td>' + m.name + '</td><td>₹ ' + Math.round(m.col6) + '</td><td>₹ ' + Math.round(m.loanAmt) + '</td><td>₹ ' + Math.round(m.totalRemLoan) + '</td><td>' + (m.checkNo||'-') + '</td><td>' + (m.checkDate||'-') + '</td><td>' + m.g1Name + '</td><td>' + m.g2Name + '</td></tr>';
+                });
+                html += '<tr style="font-weight:bold; background-color:#e2ece0;"><td colspan="2" style="text-align:right;">કુલ એકંદર:</td><td>₹ ' + tEmi + '</td><td>₹ ' + tLoan + '</td><td>₹ ' + tRem + '</td><td colspan="4"></td></tr>';
+                html += '</table>';
+                break;
+                
+            case 'allAccounts':
+                title = '૪. તમામ ખાતાની વિગત';
+                html = '<table class="report-table"><tr><th>સભા.નં</th><th>મકાન નં</th><th>નામ</th><th>મોબાઇલ</th>';
+                res.months.forEach(function(m) { html += '<th>' + m + '</th>'; });
+                html += '<th>કુલ બચત</th><th>EMI</th><th>વ્યાજ</th><th>મુદ્દલ</th></tr>';
+                
+                res.data.forEach(function(row) {
+                    var isTotal = (row.memberNo === 'કુલ' || row.memberNo === 'કુલ એકંદર');
+                    var trStyle = isTotal ? ' style="font-weight:bold; background-color:#e2ece0;"' : '';
+                    var memNoText = isTotal ? 'કુલ એકંદર' : row.memberNo;
+                    var bldText = isTotal ? '' : row.building;
+                    var nameText = isTotal ? '' : row.name;
+                    var mobText = isTotal ? '' : row.mobile;
+                    
+                    var total = row.monthlyData.reduce(function(a,b) { return a + b; }, 0);
+                    
+                    html += '<tr' + trStyle + '><td>' + memNoText + '</td><td>' + bldText + '</td><td>' + nameText + '</td><td>' + mobText + '</td>';
+                    row.monthlyData.forEach(function(amt) { html += '<td>₹ ' + Math.round(amt) + '</td>'; });
+                    html += '<td><strong>₹ ' + Math.round(total) + '</strong></td>';
+                    html += '<td>₹ ' + Math.round(row.emi) + '</td>';
+                    html += '<td>₹ ' + Math.round(row.interest) + '</td>';
+                    html += '<td>₹ ' + Math.round(row.principal) + '</td>';
+                    html += '</tr>';
+                });
+                html += '</table>';
+                break;
+                
+            case 'summary':
+                title = '૫. સમરી રિપોર્ટ';
+                var d = res.data;
+                html = '<table class="report-table">';
+                html += '<tr><th>નાણાંકીય વર્ષ</th><td>' + d.financialYear + '</td></tr>';
+                html += '<tr><th>૧. કુલ સભ્યો</th><td>' + d.totalMembers + '</td></tr>';
+                html += '<tr><th>૨. કુલ ભંડોળ</th><td>₹ ' + Math.round(d.totalFunds) + '</td></tr>';
+                html += '<tr><th>૩. બેંક FD</th><td>₹ ' + Math.round(d.bankFD) + '</td></tr>';
+                html += '<tr><th>૪. કુલ ઘીરાણ</th><td>₹ ' + Math.round(d.totalLoansGiven) + '</td></tr>';
+                html += '<tr><th>૫. ચોખ્ખી સિલક</th><td>₹ ' + Math.round(d.netBalance) + '</td></tr>';
+                html += '<tr><th>કુલ બચત</th><td>₹ ' + Math.round(d.totalSavings) + '</td></tr>';
+                html += '<tr><th>કુલ વ્યાજ</th><td>₹ ' + Math.round(d.totalInterest) + '</td></tr>';
+                html += '<tr><th>કુલ મુદ્દલ</th><td>₹ ' + Math.round(d.totalPrincipalPaid) + '</td></tr>';
+                html += '<tr><th>બાકી કરજ</th><td>₹ ' + Math.round(d.totalOutstanding) + '</td></tr>';
+                html += '<tr><th>બેંક બેલેન્સ</th><td>₹ ' + Math.round(d.bankBalance) + '</td></tr>';
+                html += '</table>';
+                break;
+            default: html = '<p>અજાણ્યો રિપોર્ટ.</p>';
+        }
+        var fullHtml = `
+            <div style="background:rgba(255,255,255,0.5);border-radius:16px;padding:16px;border:1px solid rgba(46,125,50,0.06);">
+                <h4 style="margin:0 0 8px;font-size:1.1rem;color:var(--text-primary);">${title}</h4>
+                <div style="overflow-x:auto;">${html}</div>
+                <div style="margin-top:12px;display:flex;gap:10px;justify-content:center;">
+                    <button onclick="printReportWindow('${title}')" style="padding:8px 20px;background:var(--gradient-blue);color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;">🖨️ પ્રિન્ટ કરો</button>
+                    <button onclick="document.getElementById('printReportContainer').style.display='none'" style="padding:8px 20px;background:rgba(229,57,53,0.1);color:var(--red-400);border:none;border-radius:8px;font-weight:700;cursor:pointer;">❌ બંદ કરો</button>
+                </div>
+            </div>
+        `;
+        container.innerHTML = fullHtml;
+    };
+
+    switch(type) {
+        case 'memberList':
+            google.script.run.withSuccessHandler(callback).getMemberListReport();
+            break;
+        case 'individualSavings':
+            google.script.run.withSuccessHandler(callback).getIndividualSavingsRegister();
+            break;
+        case 'loanBorrowers':
+            google.script.run.withSuccessHandler(callback).getLoanBorrowersList();
+            break;
+        case 'allAccounts':
+            google.script.run.withSuccessHandler(callback).getAllAccountsDetails();
+            break;
+        case 'summary':
+            google.script.run.withSuccessHandler(callback).getSummaryReport();
+            break;
+    }
+}
+
+function loadMessages() {
+    if(allMembersDataCache.length === 0) {
+        google.script.run
+            .withSuccessHandler(function(res) {
+                if(res.success) {
+                    allMembersDataCache = res.data;
+                    populateMessagesUI();
+                }
+            })
+            .getAllMembersWithRights();
+    } else {
+        populateMessagesUI();
+    }
+}
+
+function populateMessagesUI() {
+    var rSel = document.getElementById('messageRecipient');
+    rSel.innerHTML = "<option value='ALL'>-- બધા સભ્યોને મોકલો --</option>";
+    allMembersDataCache.forEach(function(m) {
+        rSel.add(new Option(m.name + ' (' + m.memberNo + ')', m.memberNo));
+    });
+    
+    google.script.run
+        .withSuccessHandler(function(res) {
+            var container = document.getElementById('messagesListContainer');
+            if(!res.data || res.data.length === 0) {
+                container.innerHTML = "<p style='text-align:center;color:var(--text-muted);'>📭 અત્યારે કોઈ સંદેશ નથી.</p>";
+                return;
+            }
+            var html = '';
+            res.data.forEach(function(msg) {
+                var sender = msg.memberName || 'અજાણ્યા';
+                var time = msg.timestamp ? new Date(msg.timestamp).toLocaleString() : '';
+                var readClass = msg.read ? 'msg-read' : 'msg-unread';
+                var check = `<input type="checkbox" class="msg-checkbox" data-timestamp="${msg.timestamp}">`;
+                html += `<div class="msg-item ${readClass}" style="border-left:4px solid ${msg.read ? '#2e7d32' : '#f9a825'};margin-bottom:8px;padding:8px 12px;background:rgba(255,255,255,0.3);border-radius:8px;">`;
+                html += `<div style="display:flex;justify-content:space-between;align-items:center;"><div style="display:flex;gap:8px;align-items:center;">${check}<span class="sender" style="font-weight:700;">👤 ${sender}</span><span class="time" style="font-size:0.7rem;color:var(--text-muted);">${time}</span></div>`;
+                html += `<div style="display:flex;gap:6px;"><button onclick="replyToMessage('${msg.timestamp}','${sender}')" style="padding:2px 8px;border:none;border-radius:4px;background:var(--gradient-blue);color:#fff;cursor:pointer;font-size:0.7rem;">↩️ જવાબ</button></div></div>`;
+                html += `<div class="msg-body" style="margin-top:4px;word-wrap:break-word;">${msg.message}</div>`;
+                html += `</div>`;
+            });
+            container.innerHTML = html;
+            var unreadCount = res.data.filter(m => !m.read).length;
+            document.getElementById('msgBadge').innerText = unreadCount;
+            if(unreadCount>0) document.getElementById('msgBadge').classList.remove('hidden');
+            else document.getElementById('msgBadge').classList.add('hidden');
+        })
+        .getMessages();
+}
+
+function sendMessage() {
+    var recipient = document.getElementById('messageRecipient').value;
+    var message = document.getElementById('messageInput').value.trim();
+    if(!message) { showToast("સંદેશ લખો!"); return; }
+    if(!recipient) { showToast("સભ્ય પસંદ કરો!"); return; }
+    var name = currentUser ? currentUser.name : 'સભ્ય';
+    showToast("સંદેશ મોકલાઈ રહ્યો છે...");
+    google.script.run
+        .withSuccessHandler(function(res) {
+            showToast(res.message);
+            document.getElementById('messageInput').value = "";
+            loadMessages();
+        })
+        .sendMessage(recipient, name, message);
+}
+
+function sendMessageToAll() {
+    var message = document.getElementById('messageInput').value.trim();
+    if(!message) { showToast("સંદેશ લખો!"); return; }
+    var name = currentUser ? currentUser.name : 'સભ્ય';
+    google.script.run
+        .withSuccessHandler(function(res) {
+            showToast(res.message);
+            document.getElementById('messageInput').value = "";
+            loadMessages();
+        })
+        .sendMessage('ALL', name, message);
+}
+
+function replyToMessage(timestamp, sender) {
+    document.getElementById('messageInput').value = '@' + sender + ' : ';
+    document.getElementById('messageInput').focus();
+    showToast("તમે " + sender + " ને જવાબ લખી શકો છો.");
+}
+
+function markAllRead() {
+    if(!confirm("બધા સંદેશા વાંચ્યા તરીકે ચિહ્નિત કરવા?")) return;
+    google.script.run
+        .withSuccessHandler(function(res) {
+            showToast(res.message);
+            loadMessages();
+        })
+        .markAllMessagesAsRead();
+}
+
+function deleteSelectedMessages() {
+    var checkboxes = document.querySelectorAll('.msg-checkbox:checked');
+    if(checkboxes.length === 0) return showToast("કોઈ સંદેશ પસંદ નથી.");
+    if(!confirm("પસંદ કરેલ " + checkboxes.length + " સંદેશા કાઢી નાખવા?")) return;
+    var timestamps = Array.from(checkboxes).map(cb => cb.getAttribute('data-timestamp'));
+    google.script.run
+        .withSuccessHandler(function(res) {
+            showToast(res.message);
+            loadMessages();
+        })
+        .deleteMessages(timestamps);
+}
+
+function checkUnreadMessages() {
+    google.script.run
+        .withSuccessHandler(function(res) {
+            if(res.data && res.data.length > 0) {
+                var unread = res.data.filter(m => !m.read).length;
+                document.getElementById('msgBadge').innerText = unread;
+                if(unread>0) document.getElementById('msgBadge').classList.remove('hidden');
+                else document.getElementById('msgBadge').classList.add('hidden');
+            }
+        })
+        .getMessages();
+}
+
+function openLoanModal() {
+    if(currentUser) {
+        document.getElementById('loanAppName').value = currentUser.name;
+        document.getElementById('loanAppMemberNo').value = currentUser.memberNo;
+        document.getElementById('loanAppMobile').value = currentUser.mobile;
+        document.getElementById('loanAppAddress').value = currentUser.address;
+        document.getElementById('loanAppBuilding').value = currentUser.building;
+        document.getElementById('topAppDate').valueAsDate = new Date();
+        document.getElementById('finalDate').valueAsDate = new Date();
+    }
+    openModal('loanModal');
+    calculateEMI();
+}
+
+function validateLoanAmount(input) {
+    if(input.value > 50000) { input.value = 50000; showToast("મહત્તમ ૫૦,૦૦૦ છે!"); }
+}
+
+function calculateEMI() {
+    let amount = parseFloat(document.getElementById('loanAmount').value) || 0;
+    let tenure = parseInt(document.getElementById('loanTenure').value) || 12;
+
+    if (amount <= 0 || tenure <= 0) {
+        document.getElementById('emiDisplay').innerText = "₹ 0";
+        document.getElementById('interestDisplay').innerText = "₹ 0";
+        document.getElementById('totalDisplay').innerText = "₹ 0";
+        return;
+    }
+
+    let r = 0.01; // 1% માસિક વ્યાજ દર
+    let n = tenure;
+    
+    // Reducing Balance EMI ની ગણતરી
+    let emi = amount * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1);
+    emi = Math.round(emi);
+    
+    let total = emi * n;
+    let interest = total - amount;
+
+    document.getElementById('emiDisplay').innerText = "₹ " + emi;
+    document.getElementById('interestDisplay').innerText = "₹ " + interest;
+    document.getElementById('totalDisplay').innerText = "₹ " + total;
+}
+
+function resetLoanForm() {
+    document.getElementById('loanAmount').value = "";
+    document.getElementById('loanAppOccupation').value = "";
+    clearSig();
+    calculateEMI();
+}
+
+function searchGuarantor(num) {
+    let memNo = document.getElementById('g' + num + 'MemberNo').value;
+    if(!memNo) return showToast("સભ્ય નંબર દાખલ કરો!");
+    showToast("જામીનદાર શોધાઈ રહ્યો છે... 🔍");
+    google.script.run
+        .withSuccessHandler(function(res) {
+            if(res.success) {
+                document.getElementById('g' + num + 'Name').value = res.member.name;
+                document.getElementById('g' + num + 'Mobile').value = res.member.mobile;
+                document.getElementById('g' + num + 'Address').value = res.member.address;
+                document.getElementById('g' + num + 'Building').value = res.member.building;
+                showToast("જામીનદાર વિગત ભરાઈ ગઈ ✅");
+            } else {
+                showToast(res.message);
+            }
+        })
+        .getMemberDetails(memNo);
+}
+
+function submitLoanApplication() {
+    let btn = document.getElementById('loanSubmitBtn');
+    let data = {
+        memberNo: document.getElementById('loanAppMemberNo').value,
+        name: document.getElementById('loanAppName').value,
+        mobile: document.getElementById('loanAppMobile').value,
+        address: document.getElementById('loanAppAddress').value,
+        building: document.getElementById('loanAppBuilding').value,
+        amount: document.getElementById('loanAmount').value,
+        tenure: document.getElementById('loanTenure').value,
+        purpose: document.getElementById('loanAppOccupation').value,
+        note: "ઓનલાઈન અરજી",
+        g1Name: document.getElementById('g1Name').value,
+        g1MemberNo: document.getElementById('g1MemberNo').value,
+        g1Mobile: document.getElementById('g1Mobile').value,
+        g1Address: document.getElementById('g1Address').value,
+        g1Building: document.getElementById('g1Building').value,
+        g2Name: document.getElementById('g2Name').value,
+        g2MemberNo: document.getElementById('g2MemberNo').value,
+        g2Mobile: document.getElementById('g2Mobile').value,
+        g2Address: document.getElementById('g2Address').value,
+        g2Building: document.getElementById('g2Building').value
+    };
+    if(!data.amount || !data.g1MemberNo || !data.g2MemberNo) {
+        return showToast("રકમ અને જામીનદારો પૂર્ણ ભરો!");
+    }
+    btn.disabled = true;
+    btn.innerHTML = "⏳ મોકલાઈ રહ્યું છે...";
+    google.script.run
+        .withSuccessHandler(function(res) {
+            btn.disabled = false;
+            btn.innerHTML = "📤 અરજી સબમિટ";
+            showToast(res.message);
+            if(res.success) closeModal('loanModal');
+        })
+        .withFailureHandler(function(err) {
+            btn.disabled = false;
+            btn.innerHTML = "📤 અરજી સબમિટ";
+            showToast("ભૂલ: " + err.message);
+        })
+        .submitLoanApplication(data);
+}
+
+function toggleAdminPanel() {
+    let panel = document.getElementById('adminPanel');
+    panel.style.display = (panel.style.display === 'block') ? 'none' : 'block';
+}
+
+function closeAdminPanel() {
+    document.getElementById('adminPanel').style.display = 'none';
+}
+
+function adminLoadMember() {
+    let input = document.getElementById('adminSearchInput').value;
+    if(!input) return;
+    google.script.run
+        .withSuccessHandler(function(res) {
+            if(res.success) {
+                document.getElementById('adminLoadedName').innerText = res.name;
+                document.getElementById('adminLoadedNo').innerText = res.memberNo;
+                showToast("સભ્ય વિગત લોડ થઈ ✅");
+            } else {
+                showToast(res.message);
+            }
+        })
+        .adminGetMember(input);
+}
+
+function adminResetPin() {
+    let memNo = document.getElementById('adminLoadedNo').innerText;
+    if(!memNo || memNo === '-') return showToast("પહેલા સભ્ય સર્ચ કરો.");
+    let newPin = prompt("નવો ૪ આંકડાનો પિન:");
+    if(newPin && newPin.length === 4) {
+        google.script.run
+            .withSuccessHandler(function(res) {
+                showToast(res.message);
+            })
+            .adminResetPin(memNo, newPin);
+    }
+}
+
+function addNewMemberFunc() {
+    let no = document.getElementById('newMemNo').value;
+    let name = document.getElementById('newMemName').value;
+    let mob = document.getElementById('newMemMobile').value;
+    if(!no || !name || !mob) return showToast("બધી વિગતો ભરો!");
+    google.script.run
+        .withSuccessHandler(function(res) {
+            showToast(res.message);
+            if(res.success) {
+                document.getElementById('newMemNo').value = "";
+                document.getElementById('newMemName').value = "";
+                document.getElementById('newMemMobile').value = "";
+            }
+        })
+        .adminAddMember({memberNo: no, name: name, mobile: mob});
+}
+
+function modalSearchMember() {
+    let input = document.getElementById('modalNocSearchInput').value;
+    google.script.run
+        .withSuccessHandler(function(res) {
+            if(res.success) {
+                document.getElementById('modalNocName').innerText = res.member.name;
+                document.getElementById('modalNocNo').innerText = res.member.memberNo;
+            } else {
+                showToast(res.message);
+            }
+        })
+        .getMemberDetails(input);
+}
+
+function modalGenerateNOC() {
+    showToast("NOC ડાઉનલોડ/પ્રિન્ટ...");
+    window.print();
+}
+
+function generateNOC() {
+    if(currentUser) {
+        document.getElementById('modalNocName').innerText = currentUser.name;
+        document.getElementById('modalNocNo').innerText = currentUser.memberNo;
+        openModal('nocModal');
+    }
+}
+
+function adminGenerateNOC() {
+    let name = document.getElementById('adminLoadedName').innerText;
+    let no = document.getElementById('adminLoadedNo').innerText;
+    if(no === '-') return showToast("પહેલા સભ્ય સર્ચ કરો.");
+    document.getElementById('modalNocName').innerText = name;
+    document.getElementById('modalNocNo').innerText = no;
+    openModal('nocModal');
+}
+
+function calculateInterest() {
+    let amount = parseFloat(document.getElementById('calcAmount').value);
+    let rateInput = parseFloat(document.getElementById('calcRate').value);
+    let months = parseFloat(document.getElementById('calcMonths').value);
+    
+    if(!amount || !rateInput || !months) return showToast("બધી વિગતો ભરો! ⚠️");
+    
+    let r = rateInput / 100;
+    let n = months;
+    
+    let emi = amount * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1);
+    emi = Math.round(emi);
+    
+    let totalPayment = emi * n;
+    let totalInterest = totalPayment - amount;
+
+    document.getElementById('calcEmi').innerText = "₹ " + emi;
+    document.getElementById('calcInterest').innerText = "₹ " + totalInterest;
+    document.getElementById('calcTotal').innerText = "₹ " + totalPayment;
+    document.getElementById('calcResult').style.display = 'block';
+}
+
+window.onload = function() {
+    var savedUser = sessionStorage.getItem('anganvilaUser');
+    if(!savedUser) {
+        document.getElementById('billResult').style.display = 'none';
+        document.getElementById('loginArea').style.display = 'block';
+    } else {
+        currentUser = JSON.parse(savedUser);
+        loginUser(currentUser, true);
+    }
+
+    var canvas = document.getElementById('sig-canvas');
+    if(canvas) {
+        canvas.width = canvas.offsetWidth || 200;
+        canvas.height = canvas.offsetHeight || 80;
+        var ctx = canvas.getContext('2d');
+        var isDrawing = false;
+        
+        canvas.addEventListener('mousedown', function(e) {
+            isDrawing = true;
+            ctx.beginPath();
+            ctx.moveTo(e.offsetX, e.offsetY);
+        });
+        canvas.addEventListener('mousemove', function(e) {
+            if(isDrawing) {
+                ctx.lineTo(e.offsetX, e.offsetY);
+                ctx.stroke();
+            }
+        });
+        canvas.addEventListener('mouseup', function() { isDrawing = false; });
+        canvas.addEventListener('mouseleave', function() { isDrawing = false; });
+        
+        canvas.addEventListener('touchstart', function(e) {
+            isDrawing = true;
+            var touch = e.touches[0];
+            var rect = canvas.getBoundingClientRect();
+            ctx.beginPath();
+            ctx.moveTo(touch.clientX - rect.left, touch.clientY - rect.top);
+            e.preventDefault();
+        });
+        canvas.addEventListener('touchmove', function(e) {
+            if(isDrawing) {
+                var touch = e.touches[0];
+                var rect = canvas.getBoundingClientRect();
+                ctx.lineTo(touch.clientX - rect.left, touch.clientY - rect.top);
+                ctx.stroke();
+            }
+            e.preventDefault();
+        });
+        canvas.addEventListener('touchend', function() { isDrawing = false; });
+    }
+};
+
+function togglePinMode() {
+    var memField = document.getElementById('memFieldWrapper');
+    var btnText = document.getElementById('btnText');
+    var toggleLink = document.getElementById('actionToggle');
+    var errorMsg = document.getElementById('errorMsg');
+    
+    errorMsg.innerText = "";
+    
+    if (memField.style.display === 'none' || memField.style.display === '') {
+        memField.style.display = 'block';
+        btnText.innerText = "પિન અપડેટ કરો";
+        toggleLink.innerText = "🔙 પાછા લોગિન પર જાઓ";
+    } else {
+        memField.style.display = 'none';
+        btnText.innerText = "ખાતાની વિગતો જુઓ";
+        toggleLink.innerText = "🔑 નવો પિન બનાવો / બદલો";
+    }
+}
+</script>
